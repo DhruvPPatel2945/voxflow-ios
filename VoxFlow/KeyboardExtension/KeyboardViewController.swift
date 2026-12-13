@@ -47,21 +47,23 @@ final class KeyboardSessionViewModel: ObservableObject {
     private var toastDismissTask: Task<Void, Never>?
 
     init(
-        store: AppGroupStore = .shared,
-        transcriptionService: SpeechTranscriptionService = SpeechTranscriptionService()
+        store: AppGroupStore? = nil,
+        transcriptionService: SpeechTranscriptionService? = nil
     ) {
-        self.store = store
-        self.transcriptionService = transcriptionService
-        self.selectedStyle = store.settings.defaultStyle
-        self.selectedLanguageCode = store.settings.languageCode
+        let resolvedStore = store ?? .shared
+        let resolvedTranscriptionService = transcriptionService ?? SpeechTranscriptionService()
+        self.store = resolvedStore
+        self.transcriptionService = resolvedTranscriptionService
+        self.selectedStyle = resolvedStore.settings.defaultStyle
+        self.selectedLanguageCode = resolvedStore.settings.languageCode
 
-        transcriptionService.objectWillChange
+        resolvedTranscriptionService.objectWillChange
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
             }
             .store(in: &cancellables)
 
-        store.objectWillChange
+        resolvedStore.objectWillChange
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.isNotetakerConflict = self.store.isNotetakerRecording

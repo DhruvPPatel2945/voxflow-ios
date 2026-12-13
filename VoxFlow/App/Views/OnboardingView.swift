@@ -5,8 +5,8 @@ struct OnboardingView: View {
     @EnvironmentObject private var store: AppGroupStore
 
     @State private var currentStep: Int = 0
-    @State private var micGranted: Bool = SpeechTranscriptionService.microphonePermissionGranted()
-    @State private var speechGranted: Bool = SpeechTranscriptionService.speechPermissionGranted()
+    @State private var micGranted: Bool = false
+    @State private var speechGranted: Bool = false
     @State private var isRequestingPermissions: Bool = false
     @State private var practiceText: String = ""
     @FocusState private var isPracticeFocused: Bool
