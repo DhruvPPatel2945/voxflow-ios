@@ -1,0 +1,87 @@
+name: VoxFlow
+options:
+  bundleIdPrefix: com.voxflow
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "15.4"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  VoxFlow:
+    type: application
+    platform: iOS
+    sources:
+      - path: VoxFlow/App
+        excludes:
+          - Info.plist
+          - VoxFlow.entitlements
+      - path: VoxFlow/Shared
+    info:
+      path: VoxFlow/App/Info.plist
+    entitlements:
+      path: VoxFlow/App/VoxFlow.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.voxflow.app
+        PRODUCT_NAME: VoxFlow
+        INFOPLIST_FILE: VoxFlow/App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: VoxFlow/App/VoxFlow.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - target: VoxFlowKeyboard
+        embed: true
+  VoxFlowKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: VoxFlow/KeyboardExtension
+        excludes:
+          - Info.plist
+          - VoxFlowKeyboard.entitlements
+      - path: VoxFlow/Shared
+    info:
+      path: VoxFlow/KeyboardExtension/Info.plist
+    entitlements:
+      path: VoxFlow/KeyboardExtension/VoxFlowKeyboard.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.voxflow.app.keyboard
+        PRODUCT_NAME: VoxFlowKeyboard
+        INFOPLIST_FILE: VoxFlow/KeyboardExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: VoxFlow/KeyboardExtension/VoxFlowKeyboard.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+  VoxFlowTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: VoxFlowTests
+    dependencies:
+      - target: VoxFlow
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.voxflow.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/VoxFlow.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/VoxFlow"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  VoxFlow:
+    build:
+      targets:
+        VoxFlow: all
+        VoxFlowKeyboard: all
+        VoxFlowTests: [test]
+    test:
+      targets:
+        - VoxFlowTests

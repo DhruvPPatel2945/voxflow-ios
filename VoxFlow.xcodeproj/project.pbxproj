@@ -1,0 +1,501 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		ECE799864404B200B90E9B02 /* VoxFlowTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */; };
+		0094F60A7D2C64E5D4AABDA1 /* VoxFlowTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */; };
+		07ECD55348E49CA8F6F71631 /* LocalTextRefiner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */; };
+		FBFD65CEA2BA4D575800BC26 /* LocalTextRefiner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */; };
+		2EEAA26A5F49BA461CD1A9BB /* MeetingIntelligenceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E071E4F834ADC7113CACF8 /* MeetingIntelligenceEngine.swift */; };
+		8C331A6F3D8FF9501BA774ED /* MeetingIntelligenceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E071E4F834ADC7113CACF8 /* MeetingIntelligenceEngine.swift */; };
+		00327D1B7F80620726441D23 /* OptionalLLMRefiner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67418DAFA1B3C18D1A2E0477 /* OptionalLLMRefiner.swift */; };
+		81943AD51095110CD7FA4984 /* OptionalLLMRefiner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67418DAFA1B3C18D1A2E0477 /* OptionalLLMRefiner.swift */; };
+		B65154040A02427D5355C42E /* SpeechTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 381E771BCFFE4A73D498E0FE /* SpeechTranscriptionService.swift */; };
+		26A2C5C0341875C419730B77 /* SpeechTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 381E771BCFFE4A73D498E0FE /* SpeechTranscriptionService.swift */; };
+		8BE2634BFCB1A663FE201079 /* VoxFlowModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58FDE6CB14DC758BE20C0EAB /* VoxFlowModels.swift */; };
+		4BB9C83128BEED1275679937 /* VoxFlowModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58FDE6CB14DC758BE20C0EAB /* VoxFlowModels.swift */; };
+		4F2D18DC34B62FCF95632C52 /* AppGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */; };
+		2C9956AF86B0BCC6766A2F1C /* AppGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */; };
+		27DF6BFFE97BF5137387ABCB /* VoxFlowShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D0D99F2D70EC6A9125DACC /* VoxFlowShortcuts.swift */; };
+		C8B250585852D6FA1E61993F /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E646FF3D64D260696352E03 /* HomeView.swift */; };
+		D86BCB8D1DCFEA5CD3ABE227 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E582791C4BA003207D477A37 /* LibraryView.swift */; };
+		4CAF35802C15557F9FCFBF15 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0203588C1A484EAFDCA5CDA /* MainTabView.swift */; };
+		EA3DDB2A122C2A588F5974EA /* MeetingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED93609A5721A9AD7F9F80CE /* MeetingsView.swift */; };
+		97CFC2B0318D917311F21BA4 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7B571ABA190D7E6E24BDDE /* OnboardingView.swift */; };
+		48EA483656FEF376ADEBAD68 /* QuickNotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF49F1D0C832CB37D29E7AC3 /* QuickNotesView.swift */; };
+		A8F8F2D4A3AABB8908C678B2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21A76DD9D57B20EB89EABE35 /* SettingsView.swift */; };
+		4E8E683279A6CD4721CCFCB5 /* VoxFlowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C5DC7A595A856CAC4F07AFD /* VoxFlowApp.swift */; };
+		365F708342C7030E83DC4953 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDC9A4971E162ACBE9F5224B /* KeyboardViewController.swift */; };
+		EC84CE22285AF586729E7E59 /* CompactQWERTYView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 970E713CE8F40D371B3B3EEC /* CompactQWERTYView.swift */; };
+		9F9E251B6005D85FA5FD2F53 /* KeyboardRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BB5D296A9EA83DF3396FB67 /* KeyboardRootView.swift */; };
+		12A7322BB046E0C5AC6C8CA7 /* LocalTextRefinerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1024EA25088FADEC9FB371C1 /* LocalTextRefinerTests.swift */; };
+		F6893E453C1D125188116467 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 80076D3D60233B1B6C181067 /* Assets.xcassets */; };
+		D22BA9290669BFE5D1B4FF4A /* VoxFlowKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A3F92FF8F0AADDB314197F2D /* VoxFlowKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		EA1053D1474EB327EEC5877E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 16EEAF57BAFC2A41CAB7C99A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2C2163F76D9713A6723ED838;
+			remoteInfo = VoxFlowKeyboard;
+		};
+		C45AA4E2A0627E81DF53E578 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 16EEAF57BAFC2A41CAB7C99A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C9F45524962D088FBA96DA08;
+			remoteInfo = VoxFlow;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		16B229D82183197E028B1D3C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D22BA9290669BFE5D1B4FF4A /* VoxFlowKeyboard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoxFlowTheme.swift"; path = "VoxFlow/Shared/DesignSystem/VoxFlowTheme.swift"; sourceTree = SOURCE_ROOT; };
+		42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LocalTextRefiner.swift"; path = "VoxFlow/Shared/Engine/LocalTextRefiner.swift"; sourceTree = SOURCE_ROOT; };
+		D1E071E4F834ADC7113CACF8 /* MeetingIntelligenceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MeetingIntelligenceEngine.swift"; path = "VoxFlow/Shared/Engine/MeetingIntelligenceEngine.swift"; sourceTree = SOURCE_ROOT; };
+		67418DAFA1B3C18D1A2E0477 /* OptionalLLMRefiner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OptionalLLMRefiner.swift"; path = "VoxFlow/Shared/Engine/OptionalLLMRefiner.swift"; sourceTree = SOURCE_ROOT; };
+		381E771BCFFE4A73D498E0FE /* SpeechTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SpeechTranscriptionService.swift"; path = "VoxFlow/Shared/Engine/SpeechTranscriptionService.swift"; sourceTree = SOURCE_ROOT; };
+		58FDE6CB14DC758BE20C0EAB /* VoxFlowModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoxFlowModels.swift"; path = "VoxFlow/Shared/Models/VoxFlowModels.swift"; sourceTree = SOURCE_ROOT; };
+		28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppGroupStore.swift"; path = "VoxFlow/Shared/Storage/AppGroupStore.swift"; sourceTree = SOURCE_ROOT; };
+		55D0D99F2D70EC6A9125DACC /* VoxFlowShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoxFlowShortcuts.swift"; path = "VoxFlow/App/Intents/VoxFlowShortcuts.swift"; sourceTree = SOURCE_ROOT; };
+		1E646FF3D64D260696352E03 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HomeView.swift"; path = "VoxFlow/App/Views/HomeView.swift"; sourceTree = SOURCE_ROOT; };
+		E582791C4BA003207D477A37 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LibraryView.swift"; path = "VoxFlow/App/Views/LibraryView.swift"; sourceTree = SOURCE_ROOT; };
+		C0203588C1A484EAFDCA5CDA /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MainTabView.swift"; path = "VoxFlow/App/Views/MainTabView.swift"; sourceTree = SOURCE_ROOT; };
+		ED93609A5721A9AD7F9F80CE /* MeetingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MeetingsView.swift"; path = "VoxFlow/App/Views/MeetingsView.swift"; sourceTree = SOURCE_ROOT; };
+		5E7B571ABA190D7E6E24BDDE /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OnboardingView.swift"; path = "VoxFlow/App/Views/OnboardingView.swift"; sourceTree = SOURCE_ROOT; };
+		EF49F1D0C832CB37D29E7AC3 /* QuickNotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "QuickNotesView.swift"; path = "VoxFlow/App/Views/QuickNotesView.swift"; sourceTree = SOURCE_ROOT; };
+		21A76DD9D57B20EB89EABE35 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsView.swift"; path = "VoxFlow/App/Views/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
+		8C5DC7A595A856CAC4F07AFD /* VoxFlowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoxFlowApp.swift"; path = "VoxFlow/App/VoxFlowApp.swift"; sourceTree = SOURCE_ROOT; };
+		CDC9A4971E162ACBE9F5224B /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardViewController.swift"; path = "VoxFlow/KeyboardExtension/KeyboardViewController.swift"; sourceTree = SOURCE_ROOT; };
+		970E713CE8F40D371B3B3EEC /* CompactQWERTYView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CompactQWERTYView.swift"; path = "VoxFlow/KeyboardExtension/Views/CompactQWERTYView.swift"; sourceTree = SOURCE_ROOT; };
+		5BB5D296A9EA83DF3396FB67 /* KeyboardRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardRootView.swift"; path = "VoxFlow/KeyboardExtension/Views/KeyboardRootView.swift"; sourceTree = SOURCE_ROOT; };
+		1024EA25088FADEC9FB371C1 /* LocalTextRefinerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LocalTextRefinerTests.swift"; path = "VoxFlowTests/LocalTextRefinerTests.swift"; sourceTree = SOURCE_ROOT; };
+		7AF68DB4EBC8F03FFCC23D88 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "VoxFlow/App/Info.plist"; sourceTree = SOURCE_ROOT; };
+		AE8F90D38B26042527F06324 /* VoxFlow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = "VoxFlow.entitlements"; path = "VoxFlow/App/VoxFlow.entitlements"; sourceTree = SOURCE_ROOT; };
+		F29E4761A41EF4CE2FD409AC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "VoxFlow/KeyboardExtension/Info.plist"; sourceTree = SOURCE_ROOT; };
+		98C77441592B02D54C9B223C /* VoxFlowKeyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = "VoxFlowKeyboard.entitlements"; path = "VoxFlow/KeyboardExtension/VoxFlowKeyboard.entitlements"; sourceTree = SOURCE_ROOT; };
+		CB520AC07A5CBDCC29069BB4 /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = "AGENTS.md"; path = "AGENTS.md"; sourceTree = SOURCE_ROOT; };
+		74700CB51ED3CFCCA61CF6D8 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = "README.md"; path = "README.md"; sourceTree = SOURCE_ROOT; };
+		1C7BB660817814AFC3941A86 /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text; name = "project.yml"; path = "project.yml"; sourceTree = SOURCE_ROOT; };
+		80076D3D60233B1B6C181067 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "VoxFlow/App/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+		D9730C12B890D116AC692E1F /* VoxFlow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VoxFlow.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3F92FF8F0AADDB314197F2D /* VoxFlowKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = VoxFlowKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC603BF7E2B08C9B4FFBF819 /* VoxFlowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VoxFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		3C9D7F1ECE6B1C2C05B9A223 = {
+			isa = PBXGroup;
+			children = (
+				EEF707E3D772394DBEC49940 /* Shared */,
+				9A77D8E85D38B742B32E19F1 /* App */,
+				B96864FD4A057C13C4637399 /* KeyboardExtension */,
+				A44084E67575E7AC83834B98 /* VoxFlowTests */,
+				CB520AC07A5CBDCC29069BB4 /* AGENTS.md */,
+				74700CB51ED3CFCCA61CF6D8 /* README.md */,
+				1C7BB660817814AFC3941A86 /* project.yml */,
+				5ADE8A4128725EB9150C196B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		EEF707E3D772394DBEC49940 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */,
+				42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */,
+				D1E071E4F834ADC7113CACF8 /* MeetingIntelligenceEngine.swift */,
+				67418DAFA1B3C18D1A2E0477 /* OptionalLLMRefiner.swift */,
+				381E771BCFFE4A73D498E0FE /* SpeechTranscriptionService.swift */,
+				58FDE6CB14DC758BE20C0EAB /* VoxFlowModels.swift */,
+				28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */,
+			);
+			name = Shared;
+			sourceTree = "<group>";
+		};
+		9A77D8E85D38B742B32E19F1 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				55D0D99F2D70EC6A9125DACC /* VoxFlowShortcuts.swift */,
+				1E646FF3D64D260696352E03 /* HomeView.swift */,
+				E582791C4BA003207D477A37 /* LibraryView.swift */,
+				C0203588C1A484EAFDCA5CDA /* MainTabView.swift */,
+				ED93609A5721A9AD7F9F80CE /* MeetingsView.swift */,
+				5E7B571ABA190D7E6E24BDDE /* OnboardingView.swift */,
+				EF49F1D0C832CB37D29E7AC3 /* QuickNotesView.swift */,
+				21A76DD9D57B20EB89EABE35 /* SettingsView.swift */,
+				8C5DC7A595A856CAC4F07AFD /* VoxFlowApp.swift */,
+				80076D3D60233B1B6C181067 /* Assets.xcassets */,
+				7AF68DB4EBC8F03FFCC23D88 /* Info.plist */,
+				AE8F90D38B26042527F06324 /* VoxFlow.entitlements */,
+			);
+			name = App;
+			sourceTree = "<group>";
+		};
+		B96864FD4A057C13C4637399 /* KeyboardExtension */ = {
+			isa = PBXGroup;
+			children = (
+				CDC9A4971E162ACBE9F5224B /* KeyboardViewController.swift */,
+				970E713CE8F40D371B3B3EEC /* CompactQWERTYView.swift */,
+				5BB5D296A9EA83DF3396FB67 /* KeyboardRootView.swift */,
+				F29E4761A41EF4CE2FD409AC /* Info.plist */,
+				98C77441592B02D54C9B223C /* VoxFlowKeyboard.entitlements */,
+			);
+			name = KeyboardExtension;
+			sourceTree = "<group>";
+		};
+		A44084E67575E7AC83834B98 /* VoxFlowTests */ = {
+			isa = PBXGroup;
+			children = (
+				1024EA25088FADEC9FB371C1 /* LocalTextRefinerTests.swift */,
+			);
+			name = VoxFlowTests;
+			sourceTree = "<group>";
+		};
+		5ADE8A4128725EB9150C196B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D9730C12B890D116AC692E1F /* VoxFlow.app */,
+				A3F92FF8F0AADDB314197F2D /* VoxFlowKeyboard.appex */,
+				AC603BF7E2B08C9B4FFBF819 /* VoxFlowTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C9F45524962D088FBA96DA08 /* VoxFlow */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 167DB007BBECE054C32556F9 /* Build configuration list for PBXNativeTarget "VoxFlow" */;
+			buildPhases = (
+				AD7F4DA0D2B5600DAD6CC1D4 /* Sources */,
+				1D1DCE0D308435F6082AAF5E /* Resources */,
+				16B229D82183197E028B1D3C /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FE7FD7B8896690490556D60B /* PBXTargetDependency */,
+			);
+			name = VoxFlow;
+			productName = VoxFlow;
+			productReference = D9730C12B890D116AC692E1F /* VoxFlow.app */;
+			productType = "com.apple.product-type.application";
+		};
+		2C2163F76D9713A6723ED838 /* VoxFlowKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F18C7E5E794D8598E710BEE0 /* Build configuration list for PBXNativeTarget "VoxFlowKeyboard" */;
+			buildPhases = (
+				C20EF53BEB1425A6D5DFD9F9 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VoxFlowKeyboard;
+			productName = VoxFlowKeyboard;
+			productReference = A3F92FF8F0AADDB314197F2D /* VoxFlowKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		385F6D1BD8E774F956FF142E /* VoxFlowTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D677344363170A9F583FCA60 /* Build configuration list for PBXNativeTarget "VoxFlowTests" */;
+			buildPhases = (
+				C2C867FEB507DB914C2126B0 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3D81FA4A300A8BB4E4693108 /* PBXTargetDependency */,
+			);
+			name = VoxFlowTests;
+			productName = VoxFlowTests;
+			productReference = AC603BF7E2B08C9B4FFBF819 /* VoxFlowTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		16EEAF57BAFC2A41CAB7C99A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1540;
+				LastUpgradeCheck = 1540;
+			};
+			buildConfigurationList = ABB93FBCC15575B117D00B01 /* Build configuration list for PBXProject "VoxFlow" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 3C9D7F1ECE6B1C2C05B9A223;
+			productRefGroup = 5ADE8A4128725EB9150C196B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C9F45524962D088FBA96DA08 /* VoxFlow */,
+				2C2163F76D9713A6723ED838 /* VoxFlowKeyboard */,
+				385F6D1BD8E774F956FF142E /* VoxFlowTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1D1DCE0D308435F6082AAF5E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F6893E453C1D125188116467 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AD7F4DA0D2B5600DAD6CC1D4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ECE799864404B200B90E9B02 /* VoxFlowTheme.swift in Sources */,
+				07ECD55348E49CA8F6F71631 /* LocalTextRefiner.swift in Sources */,
+				2EEAA26A5F49BA461CD1A9BB /* MeetingIntelligenceEngine.swift in Sources */,
+				00327D1B7F80620726441D23 /* OptionalLLMRefiner.swift in Sources */,
+				B65154040A02427D5355C42E /* SpeechTranscriptionService.swift in Sources */,
+				8BE2634BFCB1A663FE201079 /* VoxFlowModels.swift in Sources */,
+				4F2D18DC34B62FCF95632C52 /* AppGroupStore.swift in Sources */,
+				27DF6BFFE97BF5137387ABCB /* VoxFlowShortcuts.swift in Sources */,
+				C8B250585852D6FA1E61993F /* HomeView.swift in Sources */,
+				D86BCB8D1DCFEA5CD3ABE227 /* LibraryView.swift in Sources */,
+				4CAF35802C15557F9FCFBF15 /* MainTabView.swift in Sources */,
+				EA3DDB2A122C2A588F5974EA /* MeetingsView.swift in Sources */,
+				97CFC2B0318D917311F21BA4 /* OnboardingView.swift in Sources */,
+				48EA483656FEF376ADEBAD68 /* QuickNotesView.swift in Sources */,
+				A8F8F2D4A3AABB8908C678B2 /* SettingsView.swift in Sources */,
+				4E8E683279A6CD4721CCFCB5 /* VoxFlowApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C20EF53BEB1425A6D5DFD9F9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0094F60A7D2C64E5D4AABDA1 /* VoxFlowTheme.swift in Sources */,
+				FBFD65CEA2BA4D575800BC26 /* LocalTextRefiner.swift in Sources */,
+				8C331A6F3D8FF9501BA774ED /* MeetingIntelligenceEngine.swift in Sources */,
+				81943AD51095110CD7FA4984 /* OptionalLLMRefiner.swift in Sources */,
+				26A2C5C0341875C419730B77 /* SpeechTranscriptionService.swift in Sources */,
+				4BB9C83128BEED1275679937 /* VoxFlowModels.swift in Sources */,
+				2C9956AF86B0BCC6766A2F1C /* AppGroupStore.swift in Sources */,
+				365F708342C7030E83DC4953 /* KeyboardViewController.swift in Sources */,
+				EC84CE22285AF586729E7E59 /* CompactQWERTYView.swift in Sources */,
+				9F9E251B6005D85FA5FD2F53 /* KeyboardRootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2C867FEB507DB914C2126B0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				12A7322BB046E0C5AC6C8CA7 /* LocalTextRefinerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		FE7FD7B8896690490556D60B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2C2163F76D9713A6723ED838 /* VoxFlowKeyboard */;
+			targetProxy = EA1053D1474EB327EEC5877E /* PBXContainerItemProxy */;
+		};
+		3D81FA4A300A8BB4E4693108 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C9F45524962D088FBA96DA08 /* VoxFlow */;
+			targetProxy = C45AA4E2A0627E81DF53E578 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		21CD0362084C4C1805182B86 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Debug;
+		};
+		69EF63CB849EB651056FD304 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.9;
+			};
+			name = Release;
+		};
+		E8DD1DE538C9BA97DC940F6C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = VoxFlow/App/VoxFlow.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VoxFlow/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.voxflow.app;
+				PRODUCT_NAME = VoxFlow;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7B33A7483DE4D2C6536F90FE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = VoxFlow/App/VoxFlow.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VoxFlow/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.voxflow.app;
+				PRODUCT_NAME = VoxFlow;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		30A0A4A8A5F18C21EABD0C88 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = VoxFlow/KeyboardExtension/VoxFlowKeyboard.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VoxFlow/KeyboardExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.voxflow.app.keyboard;
+				PRODUCT_NAME = VoxFlowKeyboard;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		8C848DE703B329C4BAB89983 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = VoxFlow/KeyboardExtension/VoxFlowKeyboard.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VoxFlow/KeyboardExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.voxflow.app.keyboard;
+				PRODUCT_NAME = VoxFlowKeyboard;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		7673ADA53176EA488ED102E0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.voxflow.tests;
+				PRODUCT_NAME = VoxFlowTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VoxFlow.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/VoxFlow";
+			};
+			name = Debug;
+		};
+		90DB50803256481C0145E3F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.voxflow.tests;
+				PRODUCT_NAME = VoxFlowTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VoxFlow.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/VoxFlow";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		ABB93FBCC15575B117D00B01 /* Build configuration list for PBXProject "VoxFlow" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				21CD0362084C4C1805182B86 /* Debug */,
+				69EF63CB849EB651056FD304 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		167DB007BBECE054C32556F9 /* Build configuration list for PBXNativeTarget "VoxFlow" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E8DD1DE538C9BA97DC940F6C /* Debug */,
+				7B33A7483DE4D2C6536F90FE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F18C7E5E794D8598E710BEE0 /* Build configuration list for PBXNativeTarget "VoxFlowKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				30A0A4A8A5F18C21EABD0C88 /* Debug */,
+				8C848DE703B329C4BAB89983 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D677344363170A9F583FCA60 /* Build configuration list for PBXNativeTarget "VoxFlowTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7673ADA53176EA488ED102E0 /* Debug */,
+				90DB50803256481C0145E3F8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 16EEAF57BAFC2A41CAB7C99A /* Project object */;
+}
