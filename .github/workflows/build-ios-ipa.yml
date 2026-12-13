@@ -10,7 +10,7 @@ on:
       run_tests:
         description: "Run VoxFlowTests on iOS Simulator before packaging"
         required: false
-        default: false
+        default: true
         type: boolean
       xcode_version:
         description: "Optional Xcode version (leave empty for runner default)"
@@ -38,8 +38,8 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
 
-      - name: Run unit tests (optional)
-        if: ${{ inputs.run_tests == true }}
+      - name: Run unit tests
+        if: ${{ github.event_name == 'push' || inputs.run_tests == true }}
         run: |
           set -euo pipefail
           SIM_ID=$(xcrun simctl list devices available iPhone -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; sims=[x['udid'] for k in sorted(d.keys(), reverse=True) if 'iOS' in k for x in d[k] if x.get('isAvailable') and 'iPhone' in x.get('name','')]; print(sims[0] if sims else '')")

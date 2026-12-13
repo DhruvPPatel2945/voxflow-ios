@@ -12,13 +12,37 @@ public struct LocalTextRefiner: Sendable {
         removeFillers: Bool,
         smartFormatting: Bool
     ) -> (cleanedText: String, matchedSnippetID: UUID?) {
-        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        refine(
+            rawText: rawText,
+            style: style,
+            dictionary: dictionary,
+            snippets: snippets,
+            removeFillers: removeFillers,
+            smartFormatting: smartFormatting,
+            languageCode: "en-US"
+        )
+    }
+
+    public static func refine(
+        rawText: String,
+        style: WritingStylePreset,
+        dictionary: [DictionaryEntry],
+        snippets: [VoiceSnippet],
+        removeFillers: Bool,
+        smartFormatting: Bool,
+        languageCode: String
+    ) -> (cleanedText: String, matchedSnippetID: UUID?) {
+        var workingText = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !workingText.isEmpty else {
             return ("", nil)
         }
 
+        if LanguageOption.isRomanizedIndic(languageCode) {
+            workingText = IndicRomanizer.romanize(workingText, languageCode: languageCode)
+        }
+
         // 1. Voice Snippet trigger matching (exact or phrase-contained)
-        if let snippetMatch = matchSnippet(in: trimmed, snippets: snippets) {
+        if let snippetMatch = matchSnippet(in: workingText, snippets: snippets) {
             if snippetMatch.wasFullReplacement {
                 return (snippetMatch.text, snippetMatch.snippetID)
             }
@@ -27,18 +51,20 @@ public struct LocalTextRefiner: Sendable {
                 style: style,
                 dictionary: dictionary,
                 removeFillers: removeFillers,
-                smartFormatting: smartFormatting
+                smartFormatting: smartFormatting,
+                languageCode: languageCode
             )
             return (refined, snippetMatch.snippetID)
         }
 
         // 2. Full local refinement pipeline
         let cleaned = applyCorePipeline(
-            trimmed,
+            workingText,
             style: style,
             dictionary: dictionary,
             removeFillers: removeFillers,
-            smartFormatting: smartFormatting
+            smartFormatting: smartFormatting,
+            languageCode: languageCode
         )
         return (cleaned, nil)
     }
@@ -50,7 +76,8 @@ public struct LocalTextRefiner: Sendable {
         style: WritingStylePreset,
         dictionary: [DictionaryEntry],
         removeFillers: Bool,
-        smartFormatting: Bool
+        smartFormatting: Bool,
+        languageCode: String
     ) -> String {
         var text = normalizeWhitespace(input)
 
@@ -73,9 +100,9 @@ public struct LocalTextRefiner: Sendable {
             text = cleanPunctuationAndSpacing(text)
         }
 
-        // Step D: Personal dictionary replacements (case-sensitive target over aliases)
+        // Step D: Personal dictionary & custom keywords (case-sensitive target over aliases)
         if !dictionary.isEmpty {
-            text = applyPersonalDictionary(text, entries: dictionary)
+            text = applyPersonalDictionary(text, entries: dictionary, languageCode: languageCode)
         }
 
         // Step E: WritingStylePreset tone adaptation
@@ -149,17 +176,17 @@ public struct LocalTextRefiner: Sendable {
         text = replaceRegex(cancelPattern, in: text, with: "")
 
         // Correction pivot patterns:
-        // Case 1: Time / number correction: "at 5 actually 6pm", "buy 3 no wait 5", "at 4:30 make that 5:00"
-        let numericPivotPattern = "(?i)\\b\\d{1,4}(?::\\d{2})?(?:\\s?(?:am|pm|a\\.m\\.|p\\.m\\.|%|dollars|bucks|minutes|hours|days))?\\b\\s*,?\\s*\\b(?:actually|no wait|wait no|make that|sorry|i mean|rather|correction)\\b\\s*,?\\s*(?=\\d)"
+        // Case 1: Time / number correction: "at 5 actually 6pm", "buy 3 no wait 5", "5 baje nahi 6 baje"
+        let numericPivotPattern = "(?i)\\b\\d{1,4}(?::\\d{2})?(?:\\s?(?:am|pm|a\\.m\\.|p\\.m\\.|%|dollars|bucks|minutes|hours|days|baje|vagye))?\\b\\s*,?\\s*\\b(?:actually|no wait|wait no|make that|sorry|i mean|rather|correction|nahi wait|nahi matlab|na wait)\\b\\s*,?\\s*(?=\\d)"
         text = replaceRegex(numericPivotPattern, in: text, with: "")
 
         // Case 2: Day / Month correction: "on Tuesday no wait Wednesday"
-        let daysAndMonths = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|tonight|january|february|march|april|may|june|july|august|september|october|november|december"
-        let calendarPivotPattern = "(?i)\\b(?:\(daysAndMonths))\\b\\s*,?\\s*\\b(?:actually|no wait|wait no|make that|sorry|i mean|rather|correction)\\b\\s*,?\\s*(?=\\b(?:\(daysAndMonths))\\b)"
+        let daysAndMonths = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|tonight|aaje|kale|aaj|kal|january|february|march|april|may|june|july|august|september|october|november|december"
+        let calendarPivotPattern = "(?i)\\b(?:\(daysAndMonths))\\b\\s*,?\\s*\\b(?:actually|no wait|wait no|make that|sorry|i mean|rather|correction|nahi wait|na wait)\\b\\s*,?\\s*(?=\\b(?:\(daysAndMonths))\\b)"
         text = replaceRegex(calendarPivotPattern, in: text, with: "")
 
         // Case 3: Name / Proper noun / Single-word correction: "send it to John no wait Sarah", "meet Alex actually Jordan"
-        let wordPivotPattern = "(?i)\\b[A-Za-z][A-Za-z0-9'-]*\\b\\s*,?\\s*\\b(?:no wait|wait no|actually no|make that|sorry no|correction)\\b\\s*,?\\s*(?=[A-Za-z0-9])"
+        let wordPivotPattern = "(?i)\\b[A-Za-z][A-Za-z0-9'-]*\\b\\s*,?\\s*\\b(?:no wait|wait no|actually no|make that|sorry no|correction|nahi wait|na wait)\\b\\s*,?\\s*(?=[A-Za-z0-9])"
         text = replaceRegex(wordPivotPattern, in: text, with: "")
 
         // Case 4: "X actually Y" where X is a single token before "actually" and followed by a single replacement token or short phrase
@@ -179,13 +206,15 @@ public struct LocalTextRefiner: Sendable {
         var text = input
 
         // Pure vocal fillers (always safe to remove as standalone words)
-        text = replaceRegex("(?i)\\b(?:um+|uh+|erm+|hmm+|hm+|ah+|er)\\b[,.]?", in: text, with: "")
+        text = replaceRegex("(?i)\\b(?:um+|uh+|erm+|hmm+|hm+|ah+|er|aa+m+)\\b[,.]?", in: text, with: "")
 
-        // Multi-word conversational fillers
+        // Multi-word conversational fillers (English + Hinglish/Gujlish hesitation cues)
         let phraseFillers = [
             "(?i)(?:^|,\\s*)\\byou know\\b,?\\s*",
             "(?i)\\byou know what i mean\\b,?",
             "(?i)(?:^|,\\s*)\\bi mean\\b,?\\s*",
+            "(?i)(?:^|,\\s*)\\bmatlab ki\\b,?\\s*",
+            "(?i)(?:^|,\\s*)\\btoh matlab\\b,?\\s*",
             "(?i)\\bsort of\\b",
             "(?i)\\bkind of\\b(?!\\s+(?:music|food|thing|person|movie|book|work|problem|question))",
             "(?i)(?:^|,\\s*)\\bbasically\\b,?\\s*",
@@ -214,8 +243,17 @@ public struct LocalTextRefiner: Sendable {
 
     private static func applySpokenFormattingCommands(_ input: String) -> String {
         var text = input
-        text = replaceRegex("(?i)\\s*\\bnew paragraph\\b\\s*", in: text, with: "\n\n")
-        text = replaceRegex("(?i)\\s*\\bnew line\\b\\s*", in: text, with: "\n")
+        // Paragraph & line break voice keywords (English + Hinglish + Gujlish)
+        text = replaceRegex("(?i)\\s*\\b(?:new paragraph|next paragraph|naya paragraph|navo paragraph)\\b\\s*", in: text, with: "\n\n")
+        text = replaceRegex("(?i)\\s*\\b(?:new line|next line|nayi line|navi line|agli line)\\b\\s*", in: text, with: "\n")
+
+        // Spoken punctuation & symbol keywords
+        text = replaceRegex("(?i)\\s*\\bfull stop\\b", in: text, with: ".")
+        text = replaceRegex("(?i)\\s*\\bquestion mark\\b", in: text, with: "?")
+        text = replaceRegex("(?i)\\s*\\b(?:exclamation mark|exclamation point)\\b", in: text, with: "!")
+        text = replaceRegex("(?i)\\s*\\bsemicolon\\b", in: text, with: ";")
+        text = replaceRegex("(?i)\\bat the rate\\b", in: text, with: "@")
+        text = replaceRegex("(?i)\\bhashtag\\s+([A-Za-z0-9_]+)", in: text, with: "#$1")
         return text
     }
 
@@ -392,7 +430,11 @@ public struct LocalTextRefiner: Sendable {
 
     // MARK: - 5. Personal Dictionary Replacement
 
-    private static func applyPersonalDictionary(_ input: String, entries: [DictionaryEntry]) -> String {
+    private static func applyPersonalDictionary(
+        _ input: String,
+        entries: [DictionaryEntry],
+        languageCode: String
+    ) -> String {
         var text = input
 
         // Build (searchPhrase, replacementTerm) pairs sorted longest-first
@@ -405,6 +447,12 @@ public struct LocalTextRefiner: Sendable {
                 let cleanAlias = alias.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanAlias.isEmpty {
                     replacements.append((cleanAlias, target))
+                    if IndicRomanizer.containsIndicScript(cleanAlias) {
+                        let romanizedAlias = IndicRomanizer.romanize(cleanAlias, languageCode: languageCode)
+                        if !romanizedAlias.isEmpty && romanizedAlias != cleanAlias {
+                            replacements.append((romanizedAlias, target))
+                        }
+                    }
                 }
             }
         }

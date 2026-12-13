@@ -225,13 +225,14 @@ struct KeyboardRootView: View {
                 HStack(spacing: 4) {
                     Text(viewModel.currentLanguage.flag)
                         .font(.system(size: 13))
-                    Text(shortLanguageCode(viewModel.currentLanguage.id))
-                        .font(.system(size: 11, weight: .semibold))
+                    Text(viewModel.currentLanguage.shortBadge)
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(
-                            viewModel.activePicker == .language ? .white : VoxFlowTheme.inkSecondary
+                            viewModel.activePicker == .language ? .white : VoxFlowTheme.inkPrimary
                         )
+                        .lineLimit(1)
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 9)
                 .frame(height: 28)
                 .background(
                     Capsule()
@@ -430,19 +431,31 @@ struct KeyboardRootView: View {
     // MARK: - Voice Studio Body
 
     private var voiceStudioBody: some View {
-        VStack(spacing: 10) {
-            // Live Transcript / Studio Surface Card
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 8) {
+            // Live Transcript / Wispr Studio Surface Card
+            VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(viewModel.isRecording ? VoxFlowTheme.recordingCoral : VoxFlowTheme.accentAmber)
+                            .frame(width: 6, height: 6)
+                        Text("Wispr · \(viewModel.currentLanguage.shortDisplayName)")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(VoxFlowTheme.inkPrimary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(VoxFlowTheme.surfaceElevated))
+
                     // Whisper Mode Indicator Pill
                     Button {
                         viewModel.toggleWhisperBoost()
                     } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 3) {
                             Image(systemName: "ear.and.waveform")
                                 .font(.system(size: 10, weight: .semibold))
                             Text(viewModel.whisperBoostEnabled ? "Whisper On" : "Whisper")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                         }
                         .foregroundStyle(
                             viewModel.whisperBoostEnabled ? .white : VoxFlowTheme.inkSecondary
@@ -462,28 +475,39 @@ struct KeyboardRootView: View {
 
                     if let toast = viewModel.statusToast {
                         Text(toast)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(VoxFlowTheme.successSage)
                             .lineLimit(1)
                             .transition(.opacity)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 2)
 
-                    if viewModel.isRecording {
-                        Text("On-Device")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(VoxFlowTheme.inkSecondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(VoxFlowTheme.surfaceElevated))
+                    Button {
+                        viewModel.openAddKeyword()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("Keyword")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(VoxFlowTheme.accentAmber)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(VoxFlowTheme.accentAmber.opacity(0.14))
+                        )
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add New Keyword")
                 }
 
                 transcriptPreviewContent
-                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
             }
-            .padding(11)
+            .padding(10)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(VoxFlowTheme.surfaceCard)
@@ -491,54 +515,73 @@ struct KeyboardRootView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(
                                 viewModel.isRecording
-                                    ? VoxFlowTheme.recordingCoral.opacity(0.45)
+                                    ? VoxFlowTheme.recordingCoral.opacity(0.5)
                                     : VoxFlowTheme.inkSecondary.opacity(0.12),
                                 lineWidth: 1
                             )
                     )
             )
             .padding(.horizontal, 10)
-            .padding(.top, 8)
+            .padding(.top, 6)
 
-            // Quick Snippet Chips
-            if !viewModel.store.snippets.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(viewModel.store.snippets.prefix(10)) { snippet in
-                            Button {
-                                viewModel.insertSnippet(snippet)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "bolt.fill")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(VoxFlowTheme.accentAmber)
-                                    Text(snippet.triggerPhrase)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(VoxFlowTheme.inkPrimary)
-                                        .lineLimit(1)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(
-                                    Capsule()
-                                        .fill(VoxFlowTheme.surfaceCard)
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(VoxFlowTheme.inkSecondary.opacity(0.16), lineWidth: 0.75)
-                                        )
-                                )
+            // Quick Language Pills (Gujlish / Hinglish / EN) + Snippet Chips
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(LanguageOption.quickSelectLanguages.prefix(4)) { lang in
+                        let isSelected = lang.id.caseInsensitiveCompare(viewModel.selectedLanguageCode) == .orderedSame
+                        Button {
+                            viewModel.selectLanguage(lang)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(lang.flag)
+                                    .font(.system(size: 11))
+                                Text(lang.shortDisplayName)
+                                    .font(.system(size: 11, weight: .bold))
                             }
-                            .buttonStyle(.plain)
+                            .foregroundStyle(isSelected ? .white : VoxFlowTheme.inkPrimary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(isSelected ? VoxFlowTheme.inkPrimary : VoxFlowTheme.surfaceElevated)
+                            )
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 10)
-                }
-                .frame(height: 30)
-            }
 
-            // Bottom Ergonomic Studio Controls
+                    ForEach(viewModel.store.snippets.prefix(8)) { snippet in
+                        Button {
+                            viewModel.insertSnippet(snippet)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(VoxFlowTheme.accentAmber)
+                                Text(snippet.triggerPhrase)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(VoxFlowTheme.inkPrimary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(VoxFlowTheme.surfaceCard)
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(VoxFlowTheme.inkSecondary.opacity(0.16), lineWidth: 0.75)
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            .frame(height: 28)
+
+            // Bottom Wispr Voice Orb Studio Bar
             HStack(spacing: 10) {
-                // Left secondary control: Cancel while recording, Backspace while idle
                 if viewModel.isRecording {
                     Button {
                         viewModel.cancelDictation()
@@ -546,7 +589,7 @@ struct KeyboardRootView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(VoxFlowTheme.inkPrimary)
-                            .frame(width: 48, height: 46)
+                            .frame(width: 46, height: 46)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(VoxFlowTheme.surfaceElevated)
@@ -562,7 +605,7 @@ struct KeyboardRootView: View {
                         Image(systemName: "delete.left")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(VoxFlowTheme.inkPrimary)
-                            .frame(width: 48, height: 46)
+                            .frame(width: 46, height: 46)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(VoxFlowTheme.surfaceElevated)
@@ -572,49 +615,62 @@ struct KeyboardRootView: View {
                     .accessibilityLabel("Backspace")
                 }
 
-                // Large Primary Ergonomic Tap-to-Dictate / Tap-Checkmark-to-Insert Button
-                Button {
-                    viewModel.handlePrimaryMicAction()
-                } label: {
-                    HStack(spacing: 8) {
-                        if viewModel.isProcessing {
-                            ProgressView()
-                                .tint(.white)
-                                .scaleEffect(0.85)
-                            Text("Refining…")
-                                .font(.system(size: 15, weight: .semibold))
-                        } else if viewModel.isRecording {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                            Text("Tap to Insert")
-                                .font(.system(size: 15, weight: .semibold))
-                        } else {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                            Text("Tap to Dictate")
-                                .font(.system(size: 15, weight: .semibold))
-                        }
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(primaryButtonFill)
-                            .shadow(
-                                color: primaryButtonFill.opacity(viewModel.isRecording ? 0.36 : 0.24),
-                                radius: viewModel.isRecording ? 8 : 4,
-                                x: 0,
-                                y: 2
-                            )
+                // Wispr Center Equalizer + Glowing Voice Orb (Tap OR Hold to Talk)
+                HStack(spacing: 10) {
+                    WisprEqualizerView(
+                        samples: viewModel.transcriptionService.waveformSamples,
+                        isRecording: viewModel.isRecording,
+                        isProcessing: viewModel.isProcessing,
+                        barCount: 16,
+                        maxHeight: 28
                     )
-                    .scaleEffect(viewModel.isRecording && pulseRecording ? 1.015 : 1.0)
-                }
-                .buttonStyle(.plain)
-                .disabled(viewModel.isProcessing)
-                .accessibilityLabel(viewModel.isRecording ? "Stop recording and insert text" : "Tap to dictate")
+                    .frame(maxWidth: .infinity)
 
-                // Right secondary control: Return key
+                    WisprVoiceOrbButton(
+                        isRecording: viewModel.isRecording,
+                        isProcessing: viewModel.isProcessing,
+                        audioLevel: viewModel.transcriptionService.audioLevel,
+                        size: 46,
+                        supportsHoldToTalk: true,
+                        onTapToggle: {
+                            viewModel.handlePrimaryMicAction()
+                        },
+                        onHoldStart: {
+                            if !viewModel.isRecording && !viewModel.isProcessing {
+                                viewModel.startDictation()
+                            }
+                        },
+                        onHoldEnd: {
+                            if viewModel.isRecording {
+                                Task {
+                                    await viewModel.stopAndInsertDictation()
+                                }
+                            }
+                        }
+                    )
+
+                    Text(orbStatusCaption)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(viewModel.isRecording ? VoxFlowTheme.recordingCoral : VoxFlowTheme.inkSecondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 58)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(VoxFlowTheme.surfaceCard)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(
+                                    viewModel.isRecording
+                                        ? VoxFlowTheme.recordingCoral.opacity(0.45)
+                                        : VoxFlowTheme.accentAmber.opacity(0.28),
+                                    lineWidth: 1
+                                )
+                        )
+                )
+
                 Button {
                     VoxFlowHaptics.light()
                     viewModel.insertNewLine()
@@ -622,7 +678,7 @@ struct KeyboardRootView: View {
                     Image(systemName: "return")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(VoxFlowTheme.inkPrimary)
-                        .frame(width: 48, height: 46)
+                        .frame(width: 46, height: 46)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(VoxFlowTheme.surfaceElevated)
@@ -632,8 +688,14 @@ struct KeyboardRootView: View {
                 .accessibilityLabel("Return")
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 10)
+            .padding(.bottom, 8)
         }
+    }
+
+    private var orbStatusCaption: String {
+        if viewModel.isProcessing { return "Refining…" }
+        if viewModel.isRecording { return "Tap ✓ / Release" }
+        return "Tap or Hold"
     }
 
     @ViewBuilder
@@ -642,7 +704,7 @@ struct KeyboardRootView: View {
             let live = viewModel.transcriptionService.liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
             if live.isEmpty {
                 HStack(spacing: 8) {
-                    Text("Listening in \(viewModel.currentLanguage.name)…")
+                    Text("Listening in \(viewModel.currentLanguage.shortDisplayName)…")
                         .font(.system(size: 14, weight: .regular))
                         .foregroundStyle(VoxFlowTheme.inkSecondary)
                     Spacer()
@@ -654,10 +716,10 @@ struct KeyboardRootView: View {
                         .foregroundStyle(VoxFlowTheme.inkPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 54)
+                .frame(maxHeight: 48)
             }
         } else if viewModel.isProcessing {
-            Text("Cleaning fillers and applying \(viewModel.selectedStyle.displayName) style…")
+            Text("Cleaning fillers & formatting \(viewModel.selectedStyle.displayName)…")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(VoxFlowTheme.inkSecondary)
         } else if let error = viewModel.lastErrorMessage {
@@ -677,16 +739,21 @@ struct KeyboardRootView: View {
                 .background(Capsule().fill(VoxFlowTheme.recordingCoral))
                 .buttonStyle(.plain)
             }
+        } else if LanguageOption.isGujlish(viewModel.selectedLanguageCode) {
+            Text("Speak in Gujlish or English — e.g. \"kem cho bhai, aaje meeting che\" · say \"navi line\" or \"bullet\".")
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(VoxFlowTheme.inkSecondary)
+                .lineLimit(2)
+        } else if LanguageOption.isHinglish(viewModel.selectedLanguageCode) {
+            Text("Speak in Hinglish or English — e.g. \"aaj office mein meeting hai\" · say \"nayi line\" or \"bullet\".")
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(VoxFlowTheme.inkSecondary)
+                .lineLimit(2)
         } else {
-            Text("Speak naturally — VoxFlow removes fillers, fixes self-corrections, and formats on-device.")
-                .font(.system(size: 13, weight: .regular))
+            Text("Speak naturally — VoxFlow cleans fillers, fixes corrections, and writes in your style.")
+                .font(.system(size: 12.5, weight: .regular))
                 .foregroundStyle(VoxFlowTheme.inkSecondary)
                 .lineLimit(2)
         }
-    }
-
-    private func shortLanguageCode(_ localeID: String) -> String {
-        let primary = localeID.split(separator: "-").first ?? Substring(localeID)
-        return String(primary).uppercased()
     }
 }

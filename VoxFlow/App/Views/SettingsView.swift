@@ -58,6 +58,8 @@ struct SettingsView: View {
                     .tint(Color.accentAmber)
                 } header: {
                     Text("Speech Recognition")
+                } footer: {
+                    Text("Choose Gujlish or Hinglish to speak Gujarati or Hindi mixed with English and automatically output clean Romanized text.")
                 }
 
                 // MARK: - Writing Intelligence
@@ -83,6 +85,21 @@ struct SettingsView: View {
                     .tint(Color.accentAmber)
                 } header: {
                     Text("Text Refinement")
+                }
+
+                // MARK: - Voice Keywords Cheat Sheet
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Built-In Voice Keywords")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.inkPrimary)
+                        Text("Say “new line” / “nayi line” / “navi line”, “new paragraph”, “bullet point”, “question mark”, “full stop”, or “hashtag <word>” while speaking.")
+                            .font(.caption)
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                    .padding(.vertical, 4)
+                } header: {
+                    Text("Voice Keywords")
                 }
 
                 // MARK: - Privacy

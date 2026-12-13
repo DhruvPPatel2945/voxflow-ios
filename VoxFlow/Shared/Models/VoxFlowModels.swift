@@ -126,6 +126,21 @@ public struct DictionaryEntry: Codable, Identifiable, Equatable, Sendable {
                 term: "PostgreSQL",
                 spokenAliases: ["post gres", "postgres q l", "post gray"],
                 category: "Tech"
+            ),
+            DictionaryEntry(
+                term: "WhatsApp",
+                spokenAliases: ["whats app", "what's app", "watsapp"],
+                category: "Apps"
+            ),
+            DictionaryEntry(
+                term: "Kem cho",
+                spokenAliases: ["came show", "kem chho", "cam cho"],
+                category: "Gujlish"
+            ),
+            DictionaryEntry(
+                term: "Bhai",
+                spokenAliases: ["buy", "bhaai"],
+                category: "Hinglish"
             )
         ]
     }
@@ -173,6 +188,16 @@ public struct VoiceSnippet: Codable, Identifiable, Equatable, Sendable {
                 triggerPhrase: "email sign off",
                 expansionText: "Best regards,\nSent hands-free with VoxFlow",
                 category: "Email"
+            ),
+            VoiceSnippet(
+                triggerPhrase: "aavu chu",
+                expansionText: "Bas nikli gayo chu, thodi var ma aavu chu!",
+                category: "Gujlish"
+            ),
+            VoiceSnippet(
+                triggerPhrase: "on my way",
+                expansionText: "Bas nikal raha hoon, 10 minute mein pahunchta hoon.",
+                category: "Hinglish"
             )
         ]
     }
@@ -397,11 +422,73 @@ public struct LanguageOption: Identifiable, Hashable, Sendable {
         self.flag = flag
     }
 
+    public static let gujlishCode = "gu-Latn-IN"
+    public static let hinglishCode = "hi-Latn-IN"
+
+    public var shortBadge: String {
+        switch id.lowercased() {
+        case "gu-latn-in": return "GUJLISH"
+        case "hi-latn-in": return "HINGLISH"
+        case "en-in": return "EN-IN"
+        case "en-us": return "EN-US"
+        case "en-gb": return "EN-UK"
+        default:
+            let primary = id.split(separator: "-").first ?? Substring(id)
+            return String(primary).uppercased()
+        }
+    }
+
+    public var shortDisplayName: String {
+        switch id.lowercased() {
+        case "gu-latn-in": return "Gujlish"
+        case "hi-latn-in": return "Hinglish"
+        case "en-in": return "EN (IN)"
+        case "en-us": return "EN (US)"
+        case "gu-in": return "Gujarati"
+        case "hi-in": return "Hindi"
+        default: return name
+        }
+    }
+
+    public static func isGujlish(_ code: String) -> Bool {
+        code.caseInsensitiveCompare(gujlishCode) == .orderedSame
+    }
+
+    public static func isHinglish(_ code: String) -> Bool {
+        code.caseInsensitiveCompare(hinglishCode) == .orderedSame
+    }
+
+    public static func isRomanizedIndic(_ code: String) -> Bool {
+        isGujlish(code) || isHinglish(code)
+    }
+
+    /// Ordered Speech Recognition locale IDs to try for a given VoxFlow language code.
+    public static func speechRecognizerLocaleCandidates(for code: String) -> [String] {
+        if isGujlish(code) {
+            return ["gu-IN", "en-IN", "en-US"]
+        }
+        if isHinglish(code) {
+            return ["hi-IN", "en-IN", "en-US"]
+        }
+        return [code, "en-IN", "en-US"]
+    }
+
+    public static let quickSelectLanguages: [LanguageOption] = [
+        LanguageOption(id: "gu-Latn-IN", name: "Gujlish (Roman Gujarati)", flag: "🇮🇳"),
+        LanguageOption(id: "hi-Latn-IN", name: "Hinglish (Roman Hindi)", flag: "🇮🇳"),
+        LanguageOption(id: "en-IN", name: "English (India)", flag: "🇮🇳"),
+        LanguageOption(id: "en-US", name: "English (US)", flag: "🇺🇸"),
+        LanguageOption(id: "gu-IN", name: "Gujarati (ગુજરાતી)", flag: "🇮🇳"),
+        LanguageOption(id: "hi-IN", name: "Hindi (हिन्दी)", flag: "🇮🇳")
+    ]
+
     public static let curatedLanguages: [LanguageOption] = [
+        LanguageOption(id: "gu-Latn-IN", name: "Gujlish (Roman Gujarati)", flag: "🇮🇳"),
+        LanguageOption(id: "hi-Latn-IN", name: "Hinglish (Roman Hindi)", flag: "🇮🇳"),
+        LanguageOption(id: "en-IN", name: "English (India)", flag: "🇮🇳"),
         LanguageOption(id: "en-US", name: "English (US)", flag: "🇺🇸"),
         LanguageOption(id: "en-GB", name: "English (UK)", flag: "🇬🇧"),
         LanguageOption(id: "en-AU", name: "English (Australia)", flag: "🇦🇺"),
-        LanguageOption(id: "en-IN", name: "English (India)", flag: "🇮🇳"),
         LanguageOption(id: "en-CA", name: "English (Canada)", flag: "🇨🇦"),
         LanguageOption(id: "es-ES", name: "Spanish (Spain)", flag: "🇪🇸"),
         LanguageOption(id: "es-MX", name: "Spanish (Mexico)", flag: "🇲🇽"),

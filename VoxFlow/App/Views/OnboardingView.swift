@@ -89,11 +89,59 @@ struct OnboardingView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("VOICE LANGUAGE")
+                        .font(.caption.weight(.bold))
+                        .tracking(1.1)
+                        .foregroundStyle(Color.accentAmber)
+
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(LanguageOption.quickSelectLanguages.prefix(4)) { lang in
+                            let isSelected = store.settings.languageCode.caseInsensitiveCompare(lang.id) == .orderedSame
+                            Button {
+                                var updated = store.settings
+                                updated.languageCode = lang.id
+                                store.saveSettings(updated)
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(lang.flag)
+                                    Text(lang.shortDisplayName)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    if isSelected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Color.accentAmber)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(Color.surfaceCard)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(isSelected ? Color.accentAmber : Color.surfaceElevated, lineWidth: 1.5)
+                                        )
+                                )
+                                .foregroundStyle(Color.inkPrimary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
                 VStack(spacing: 12) {
                     featureCard(
                         icon: "keyboard.badge.ellipsis",
-                        title: "System-Wide Voice Keyboard",
-                        subtitle: "Dictate directly into Messages, Slack, Mail, Notes, and every iOS app."
+                        title: "Wispr-Style Voice Keyboard",
+                        subtitle: "Tap or hold the orb in Messages, WhatsApp, Slack, Mail, Notes, and every iOS app."
+                    )
+                    featureCard(
+                        icon: "globe.asia.australia.fill",
+                        title: "Gujlish, Hinglish & English",
+                        subtitle: "Speak Gujarati or Hindi mixed with English and get clean Romanized text automatically."
                     )
                     featureCard(
                         icon: "sparkles",
@@ -319,7 +367,7 @@ struct OnboardingView: View {
                             .foregroundStyle(Color.inkPrimary)
 
                         if practiceText.isEmpty {
-                            Text("Try saying: \"Um, hey Sarah, actually let's move the design review to Thursday at 3 PM, first send the slides, second confirm the room.\"")
+                            Text("Try saying in Gujlish, Hinglish, or English: \"Kem cho bhai, aaje 5 vagye na wait 6 vagye meeting che, navi line, bullet send slides\"")
                                 .font(.body)
                                 .foregroundStyle(Color.inkSecondary.opacity(0.65))
                                 .padding(.top, 8)

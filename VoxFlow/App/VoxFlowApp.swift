@@ -15,6 +15,7 @@ final class AppNavigationState: ObservableObject {
     @Published var showQuickDictationSheet: Bool = false
     @Published var showQuickNoteSheet: Bool = false
     @Published var showMeetingRecorderSheet: Bool = false
+    @Published var showAddKeywordSheet: Bool = false
 
     func handleDeepLink(_ url: URL) {
         guard url.scheme?.lowercased() == "voxflow" else { return }
@@ -32,6 +33,9 @@ final class AppNavigationState: ObservableObject {
         case "meeting", "meetings":
             selectedTab = .meetings
             showMeetingRecorderSheet = true
+        case "add-keyword", "keyword", "keywords", "dictionary":
+            selectedTab = .library
+            showAddKeywordSheet = true
         case "settings", "permissions":
             selectedTab = .settings
         default:

@@ -3,7 +3,7 @@ import UIKit
 
 struct LibraryView: View {
     enum LibrarySection: String, CaseIterable, Identifiable {
-        case dictionary = "Dictionary"
+        case dictionary = "Keywords"
         case snippets = "Snippets"
         case styles = "Styles"
 
@@ -90,7 +90,7 @@ struct LibraryView: View {
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .automatic),
-                prompt: selectedSection == .dictionary ? "Search terms or aliases" : "Search snippets"
+                prompt: selectedSection == .dictionary ? "Search keywords or aliases" : "Search snippets"
             )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -98,7 +98,7 @@ struct LibraryView: View {
                         Button {
                             showAddDictionarySheet = true
                         } label: {
-                            Image(systemName: "plus.circle.fill")
+                            Label("Add Keyword", systemImage: "plus.circle.fill")
                                 .font(.title3)
                                 .foregroundStyle(Color.accentAmber)
                         }
@@ -114,9 +114,7 @@ struct LibraryView: View {
                 }
             }
             .sheet(isPresented: $showAddDictionarySheet) {
-                AddDictionaryEntrySheet { entry in
-                    store.addDictionaryEntry(entry)
-                }
+                AddKeywordSheet(initialMode: .keyword)
             }
             .sheet(isPresented: $showAddSnippetSheet) {
                 SnippetEditorSheet(existing: nil) { snippet in
@@ -138,9 +136,9 @@ struct LibraryView: View {
             if filteredDictionary.isEmpty {
                 emptyStateCard(
                     icon: "character.book.closed.fill",
-                    title: "Personal Dictionary",
-                    subtitle: "Add custom names, acronyms, and product terms with spoken aliases so VoxFlow spells them right every time.",
-                    buttonTitle: "Add Term"
+                    title: "Custom Keywords & Dictionary",
+                    subtitle: "Add Gujlish, Hinglish, names, and spoken aliases so VoxFlow writes your exact words every time.",
+                    buttonTitle: "Add Keyword"
                 ) {
                     showAddDictionarySheet = true
                 }
@@ -347,9 +345,25 @@ struct LibraryView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("SPOKEN INPUT (EDITABLE)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.inkSecondary)
+                        HStack {
+                            Text("SPOKEN INPUT (EDITABLE)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Color.inkSecondary)
+                            Spacer()
+                            HStack(spacing: 6) {
+                                Button("English") {
+                                    sampleSpokenInput = "um hey team so basically I wanted to share the Q4 roadmap update, actually make that Q1 roadmap, first we ship the voice keyboard, second we launch meeting summaries"
+                                }
+                                Button("Hinglish") {
+                                    sampleSpokenInput = "um bhai आज शाम 5 baje nahi 6 baje office mein meeting hai nayi line bullet update slides bullet send report"
+                                }
+                                Button("Gujlish") {
+                                    sampleSpokenInput = "hmm કેમ છો ભાઈ આજે સાંજે 5 vagye na wait 6 vagye meeting છે navi line file mokaljo"
+                                }
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.accentAmber)
+                        }
 
                         TextEditor(text: $sampleSpokenInput)
                             .font(.subheadline)
@@ -363,13 +377,20 @@ struct LibraryView: View {
                             .foregroundStyle(Color.inkPrimary)
                     }
 
+                    let previewLanguage = IndicRomanizer.containsIndicScript(sampleSpokenInput)
+                        ? (sampleSpokenInput.unicodeScalars.contains { (0x0A80...0x0AFF).contains($0.value) }
+                            ? LanguageOption.gujlishCode
+                            : LanguageOption.hinglishCode)
+                        : store.settings.languageCode
+
                     let previewResult = LocalTextRefiner.refine(
                         rawText: sampleSpokenInput,
                         style: store.settings.defaultStyle,
                         dictionary: store.dictionary,
                         snippets: store.snippets,
                         removeFillers: store.settings.removeFillersEnabled,
-                        smartFormatting: store.settings.smartFormattingEnabled
+                        smartFormatting: store.settings.smartFormattingEnabled,
+                        languageCode: previewLanguage
                     )
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -467,31 +488,81 @@ struct LibraryView: View {
     }
 }
 
-// MARK: - Add Dictionary Entry Sheet
+// MARK: - Unified Add Keyword & Voice Trigger Sheet
 
-private struct AddDictionaryEntrySheet: View {
+struct AddKeywordSheet: View {
+    enum Mode: String, CaseIterable, Identifiable {
+        case keyword = "Word / Alias"
+        case snippet = "Voice Trigger"
+
+        var id: String { rawValue }
+    }
+
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: AppGroupStore
 
+    @State private var mode: Mode
     @State private var term: String = ""
     @State private var aliasesText: String = ""
-    @State private var category: String = "Names"
+    @State private var expansionText: String = ""
+    @State private var category: String = "Gujlish"
 
-    private let categories = ["Names", "Acronyms", "Technical", "Product", "Places", "Other"]
-    let onSave: (DictionaryEntry) -> Void
+    private let categories = ["Gujlish", "Hinglish", "Names", "Work", "Tech", "Personal", "Other"]
+
+    init(initialMode: Mode = .keyword) {
+        _mode = State(initialValue: initialMode)
+    }
+
+    private var canSave: Bool {
+        let primary = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !primary.isEmpty else { return false }
+        if mode == .snippet {
+            return !expansionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return true
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Canonical Spelling") {
-                    TextField("e.g. Kubernetes, Praneeth, VoxFlow", text: $term)
+                Section {
+                    Picker("Type", selection: $mode) {
+                        ForEach(Mode.allCases) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
                 }
 
-                Section {
-                    TextField("e.g. kuber netties, vox flow", text: $aliasesText)
-                } header: {
-                    Text("Spoken Aliases (Comma-Separated)")
-                } footer: {
-                    Text("Optional misheard variants that VoxFlow will automatically replace with the exact spelling above.")
+                if mode == .keyword {
+                    Section {
+                        TextField("e.g. Kem cho, Dhruv, WhatsApp, bhai", text: $term)
+                    } header: {
+                        Text("Target Word or Keyword")
+                    } footer: {
+                        Text("Exact spelling VoxFlow should output whenever you say this word or any alias below.")
+                    }
+
+                    Section {
+                        TextField("e.g. came show, ધ્રુવ, watsapp", text: $aliasesText)
+                    } header: {
+                        Text("Spoken Aliases (Comma-Separated)")
+                    } footer: {
+                        Text("Optional misheard variants in English, Gujarati, or Hindi that auto-convert to your keyword.")
+                    }
+                } else {
+                    Section {
+                        TextField("e.g. my address, aavu chu, daily update", text: $term)
+                    } header: {
+                        Text("Voice Keyword Trigger")
+                    } footer: {
+                        Text("Say this keyword phrase during dictation to automatically expand the full text below.")
+                    }
+
+                    Section("Expanded Output Text") {
+                        TextEditor(text: $expansionText)
+                            .frame(minHeight: 110)
+                    }
                 }
 
                 Section("Category") {
@@ -503,7 +574,7 @@ private struct AddDictionaryEntrySheet: View {
                     .pickerStyle(.menu)
                 }
             }
-            .navigationTitle("New Dictionary Term")
+            .navigationTitle("Add New Keyword")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -511,25 +582,45 @@ private struct AddDictionaryEntrySheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let cleanedTerm = term.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let aliases = aliasesText
-                            .split(separator: ",")
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                        let entry = DictionaryEntry(
-                            id: UUID(),
-                            term: cleanedTerm,
-                            spokenAliases: aliases,
-                            category: category,
-                            createdAt: Date()
-                        )
-                        onSave(entry)
+                        saveKeyword()
                         dismiss()
                     }
-                    .disabled(term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .fontWeight(.semibold)
+                    .disabled(!canSave)
                 }
             }
         }
+    }
+
+    private func saveKeyword() {
+        let cleanedPrimary = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedPrimary.isEmpty else { return }
+
+        if mode == .keyword {
+            let aliases = aliasesText
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            let entry = DictionaryEntry(
+                id: UUID(),
+                term: cleanedPrimary,
+                spokenAliases: aliases,
+                category: category,
+                createdAt: Date()
+            )
+            store.addDictionaryEntry(entry)
+        } else {
+            let snippet = VoiceSnippet(
+                id: UUID(),
+                triggerPhrase: cleanedPrimary,
+                expansionText: expansionText.trimmingCharacters(in: .whitespacesAndNewlines),
+                category: category,
+                usageCount: 0,
+                createdAt: Date()
+            )
+            store.addSnippet(snippet)
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }
 

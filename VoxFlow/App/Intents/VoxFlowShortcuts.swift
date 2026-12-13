@@ -53,7 +53,8 @@ struct CaptureVoiceNoteIntent: AppIntent {
                 dictionary: store.dictionary,
                 snippets: store.snippets,
                 removeFillers: settings.removeFillersEnabled,
-                smartFormatting: settings.smartFormattingEnabled
+                smartFormatting: settings.smartFormattingEnabled,
+                languageCode: settings.languageCode
             )
             let cleaned = await OptionalLLMRefiner.refineIfEnabled(
                 text: refined.cleanedText,

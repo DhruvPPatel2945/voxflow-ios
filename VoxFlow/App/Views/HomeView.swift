@@ -69,6 +69,17 @@ struct HomeView: View {
             }
             .navigationTitle("VoxFlow")
             .searchable(text: $searchText, prompt: "Search dictation history")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        navState.showAddKeywordSheet = true
+                    } label: {
+                        Label("Add Keyword", systemImage: "plus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.accentAmber)
+                    }
+                }
+            }
             .onAppear {
                 selectedStyle = store.settings.defaultStyle
                 selectedLanguageCode = store.settings.languageCode
@@ -222,16 +233,21 @@ struct HomeView: View {
         )
     }
 
-    // MARK: - Live Practice & Dictation Studio Card
+    // MARK: - Wispr Voice Studio Card
 
     private var liveDictationStudioCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Dictation Studio")
-                        .font(.headline)
-                        .foregroundStyle(Color.inkPrimary)
-                    Text("Tap to speak · Auto-cleaned with \(selectedStyle.displayName)")
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(speechService.isRecording ? Color.recordingCoral : Color.accentAmber)
+                            .frame(width: 8, height: 8)
+                        Text("Wispr Voice Studio")
+                            .font(.headline)
+                            .foregroundStyle(Color.inkPrimary)
+                    }
+                    Text("Tap or hold the orb · Auto-cleaned in \(LanguageOption.option(for: selectedLanguageCode).shortDisplayName)")
                         .font(.caption)
                         .foregroundStyle(Color.inkSecondary)
                 }
@@ -246,12 +262,70 @@ struct HomeView: View {
                 }
             }
 
-            // Style & Language Quick Pickers
-            HStack(spacing: 10) {
+            // Quick 1-Tap Language Pills (Gujlish / Hinglish / EN + Full Picker)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(LanguageOption.quickSelectLanguages.prefix(4)) { lang in
+                        let isSelected = lang.id.caseInsensitiveCompare(selectedLanguageCode) == .orderedSame
+                        Button {
+                            selectStudioLanguage(lang.id)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(lang.flag)
+                                    .font(.caption)
+                                Text(lang.shortDisplayName)
+                                    .font(.caption.weight(.bold))
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(
+                                Capsule()
+                                    .fill(isSelected ? Color.inkPrimary : Color.surfaceElevated)
+                            )
+                            .foregroundStyle(isSelected ? Color.canvasBackground : Color.inkPrimary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Menu {
+                        ForEach(LanguageOption.supportedLanguages) { lang in
+                            Button("\(lang.flag) \(lang.name)") {
+                                selectStudioLanguage(lang.id)
+                            }
+                        }
+                    } label: {
+                        let currentLang = LanguageOption.option(for: selectedLanguageCode)
+                        HStack(spacing: 5) {
+                            Image(systemName: "globe")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.accentAmber)
+                            Text(
+                                LanguageOption.quickSelectLanguages.prefix(4).contains(where: { $0.id.caseInsensitiveCompare(selectedLanguageCode) == .orderedSame })
+                                    ? "More"
+                                    : currentLang.shortDisplayName
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.inkPrimary)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(Color.surfaceElevated))
+                    }
+                }
+            }
+
+            // Style & Keyword Quick Row
+            HStack(spacing: 8) {
                 Menu {
                     ForEach(WritingStylePreset.allCases) { preset in
                         Button {
                             selectedStyle = preset
+                            var updated = store.settings
+                            updated.defaultStyle = preset
+                            store.saveSettings(updated)
                         } label: {
                             Label(preset.displayName, systemImage: preset.iconName)
                         }
@@ -272,87 +346,95 @@ struct HomeView: View {
                     .background(Capsule().fill(Color.surfaceElevated))
                 }
 
-                Menu {
-                    ForEach(LanguageOption.supportedLanguages) { lang in
-                        Button("\(lang.flag) \(lang.name)") {
-                            selectedLanguageCode = lang.id
-                        }
-                    }
+                Button {
+                    navState.showAddKeywordSheet = true
                 } label: {
-                    let currentLang = LanguageOption.supportedLanguages.first { $0.id == selectedLanguageCode }
-                    HStack(spacing: 6) {
-                        Text(currentLang?.flag ?? "🌐")
-                        Text(currentLang?.name ?? selectedLanguageCode)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.inkPrimary)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2)
-                            .foregroundStyle(Color.inkSecondary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(Color.surfaceElevated))
+                    Label("New Keyword", systemImage: "plus")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.accentAmber)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(Color.accentAmber.opacity(0.14)))
                 }
+                .buttonStyle(.plain)
 
                 Spacer()
             }
 
-            // Live Waveform & Mic Button
-            HStack(spacing: 14) {
-                Button {
-                    toggleStudioRecording()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(speechService.isRecording ? Color.recordingCoral : Color.accentAmber)
-                            .frame(width: 60, height: 60)
-                            .shadow(
-                                color: (speechService.isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.32),
-                                radius: 10,
-                                y: 4
-                            )
+            // Wispr Centered Acoustic Voice Orb & Equalizer HUD
+            VStack(spacing: 12) {
+                WisprEqualizerView(
+                    samples: speechService.waveformSamples,
+                    isRecording: speechService.isRecording,
+                    isProcessing: speechService.isProcessing,
+                    barCount: 28,
+                    maxHeight: 38
+                )
 
-                        if speechService.isProcessing {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Image(systemName: speechService.isRecording ? "stop.fill" : "mic.fill")
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(.white)
+                WisprVoiceOrbButton(
+                    isRecording: speechService.isRecording,
+                    isProcessing: speechService.isProcessing,
+                    audioLevel: speechService.audioLevel,
+                    size: 68,
+                    supportsHoldToTalk: true,
+                    onTapToggle: {
+                        toggleStudioRecording()
+                    },
+                    onHoldStart: {
+                        if !speechService.isRecording && !speechService.isProcessing {
+                            startStudioRecordingIfNeeded()
+                        }
+                    },
+                    onHoldEnd: {
+                        if speechService.isRecording {
+                            stopAndProcessStudioRecording()
                         }
                     }
-                }
-                .disabled(speechService.isProcessing)
-                .scaleEffect(speechService.isRecording ? 1.05 : 1.0)
-                .animation(VoxFlowTheme.springAnimation, value: speechService.isRecording)
+                )
 
-                VStack(alignment: .leading, spacing: 6) {
-                    if speechService.isRecording {
-                        LiveWaveformView(samples: speechService.waveformSamples, isRecording: speechService.isRecording)
-                            .frame(height: 36)
-                        Text(speechService.liveTranscript.isEmpty ? "Listening…" : speechService.liveTranscript)
-                            .font(.caption)
-                            .foregroundStyle(Color.inkSecondary)
-                            .lineLimit(2)
-                    } else if speechService.isProcessing {
-                        Text("Refining your speech…")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color.inkPrimary)
-                        Text("Removing fillers & applying \(selectedStyle.displayName) formatting")
-                            .font(.caption)
-                            .foregroundStyle(Color.inkSecondary)
-                    } else {
-                        Text("Tap the mic to practice or dictate")
+                if speechService.isRecording {
+                    Text(
+                        speechService.liveTranscript.isEmpty
+                            ? "Listening in \(LanguageOption.option(for: selectedLanguageCode).shortDisplayName)… Tap ✓ or release"
+                            : speechService.liveTranscript
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(speechService.liveTranscript.isEmpty ? Color.inkSecondary : Color.inkPrimary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8)
+                } else if speechService.isProcessing {
+                    Text("Refining fillers, keywords & \(selectedStyle.displayName) tone…")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.inkSecondary)
+                } else {
+                    VStack(spacing: 4) {
+                        Text("Tap or Hold the Orb to Speak")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.inkPrimary)
-                        Text("See Raw vs. AI-Cleaned output side-by-side and copy or save in one tap.")
+                        Text(studioVoiceHint)
                             .font(.caption)
                             .foregroundStyle(Color.inkSecondary)
+                            .multilineTextAlignment(.center)
                     }
                 }
-                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .padding(.horizontal, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.canvasBackground)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(
+                                speechService.isRecording
+                                    ? Color.recordingCoral.opacity(0.45)
+                                    : Color.accentAmber.opacity(0.22),
+                                lineWidth: 1
+                            )
+                    )
+            )
 
             if let error = speechService.errorMessage, !error.isEmpty {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -603,38 +685,64 @@ struct HomeView: View {
 
     // MARK: - Actions
 
+    private var studioVoiceHint: String {
+        if LanguageOption.isGujlish(selectedLanguageCode) {
+            return "Gujlish active: speak Gujarati + English naturally. Try keywords like \"navi line\" or \"bullet\"."
+        }
+        if LanguageOption.isHinglish(selectedLanguageCode) {
+            return "Hinglish active: speak Hindi + English naturally. Try keywords like \"nayi line\" or \"bullet\"."
+        }
+        return "Supports English, Gujlish & Hinglish, plus keywords like \"new line\", \"bullet\", and \"hashtag\"."
+    }
+
+    private func selectStudioLanguage(_ code: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        selectedLanguageCode = code
+        var updated = store.settings
+        updated.languageCode = code
+        store.saveSettings(updated)
+    }
+
     private func toggleStudioRecording() {
         let impact = UIImpactFeedbackGenerator(style: .medium)
         impact.impactOccurred()
 
         if speechService.isRecording {
-            Task {
-                let result = await speechService.stopRecording()
-                await processCompletedDictation(
-                    rawTranscript: result.transcript,
-                    duration: result.duration,
-                    audioFileName: result.audioFileName
-                )
-            }
+            stopAndProcessStudioRecording()
         } else {
-            Task {
-                let granted = await speechService.requestPermissions()
-                guard granted else {
-                    speechService.errorMessage = "Please enable Microphone & Speech Recognition permissions in Settings."
-                    return
-                }
-                do {
-                    try speechService.startRecording(
-                        languageCode: selectedLanguageCode,
-                        whisperBoost: store.settings.whisperBoostEnabled,
-                        saveAudioFile: !store.settings.zeroDataRetention,
-                        maxDurationSeconds: 180,
-                        onAutoStop: nil
-                    )
-                } catch {
-                    speechService.errorMessage = error.localizedDescription
-                }
+            startStudioRecordingIfNeeded()
+        }
+    }
+
+    private func startStudioRecordingIfNeeded() {
+        Task {
+            let granted = await speechService.requestPermissions()
+            guard granted else {
+                speechService.errorMessage = "Please enable Microphone & Speech Recognition permissions in Settings."
+                return
             }
+            do {
+                try speechService.startRecording(
+                    languageCode: selectedLanguageCode,
+                    whisperBoost: store.settings.whisperBoostEnabled,
+                    saveAudioFile: !store.settings.zeroDataRetention,
+                    maxDurationSeconds: 180,
+                    onAutoStop: nil
+                )
+            } catch {
+                speechService.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func stopAndProcessStudioRecording() {
+        Task {
+            let result = await speechService.stopRecording()
+            await processCompletedDictation(
+                rawTranscript: result.transcript,
+                duration: result.duration,
+                audioFileName: result.audioFileName
+            )
         }
     }
 
@@ -662,7 +770,8 @@ struct HomeView: View {
             dictionary: store.dictionary,
             snippets: store.snippets,
             removeFillers: store.settings.removeFillersEnabled,
-            smartFormatting: store.settings.smartFormattingEnabled
+            smartFormatting: store.settings.smartFormattingEnabled,
+            languageCode: selectedLanguageCode
         )
 
         let finalCleaned = await OptionalLLMRefiner.refineIfEnabled(
@@ -706,7 +815,8 @@ struct HomeView: View {
                 dictionary: store.dictionary,
                 snippets: store.snippets,
                 removeFillers: store.settings.removeFillersEnabled,
-                smartFormatting: store.settings.smartFormattingEnabled
+                smartFormatting: store.settings.smartFormattingEnabled,
+                languageCode: item.languageCode
             )
             let finalCleaned = await OptionalLLMRefiner.refineIfEnabled(
                 text: refined.cleanedText,
@@ -821,9 +931,14 @@ struct QuickDictationSheet: View {
                     }
                 }
 
-                LiveWaveformView(samples: speechService.waveformSamples, isRecording: speechService.isRecording)
-                    .frame(height: 54)
-                    .padding(.horizontal, 8)
+                WisprEqualizerView(
+                    samples: speechService.waveformSamples,
+                    isRecording: speechService.isRecording,
+                    isProcessing: speechService.isProcessing,
+                    barCount: 28,
+                    maxHeight: 46
+                )
+                .padding(.horizontal, 8)
 
                 ScrollView {
                     Text(
@@ -860,22 +975,16 @@ struct QuickDictationSheet: View {
                     }
                 }
 
-                Button {
-                    toggleRecording()
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: speechService.isRecording ? "stop.fill" : "mic.fill")
-                        Text(speechService.isRecording ? "Stop & Clean" : "Start Dictation")
-                            .fontWeight(.semibold)
+                WisprVoiceOrbButton(
+                    isRecording: speechService.isRecording,
+                    isProcessing: speechService.isProcessing,
+                    audioLevel: speechService.audioLevel,
+                    size: 70,
+                    supportsHoldToTalk: false,
+                    onTapToggle: {
+                        toggleRecording()
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(speechService.isRecording ? Color.recordingCoral : Color.inkPrimary)
-                    )
-                    .foregroundStyle(speechService.isRecording ? .white : Color.canvasBackground)
-                }
+                )
             }
             .padding(20)
             .background(Color.canvasBackground.ignoresSafeArea())
@@ -928,7 +1037,8 @@ struct QuickDictationSheet: View {
                     dictionary: store.dictionary,
                     snippets: store.snippets,
                     removeFillers: store.settings.removeFillersEnabled,
-                    smartFormatting: store.settings.smartFormattingEnabled
+                    smartFormatting: store.settings.smartFormattingEnabled,
+                    languageCode: initialLanguageCode
                 )
                 let finalCleaned = await OptionalLLMRefiner.refineIfEnabled(
                     text: refined.cleanedText,

@@ -47,5 +47,8 @@ struct MainTabView: View {
         }
         .tint(Color.accentAmber)
         .background(Color.canvasBackground)
+        .sheet(isPresented: $navState.showAddKeywordSheet) {
+            AddKeywordSheet()
+        }
     }
 }

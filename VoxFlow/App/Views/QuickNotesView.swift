@@ -505,7 +505,8 @@ private struct QuickNoteCaptureSheet: View {
                     dictionary: store.dictionary,
                     snippets: store.snippets,
                     removeFillers: store.settings.removeFillersEnabled,
-                    smartFormatting: store.settings.smartFormattingEnabled
+                    smartFormatting: store.settings.smartFormattingEnabled,
+                    languageCode: store.settings.languageCode
                 )
                 let finalCleaned = await OptionalLLMRefiner.refineIfEnabled(
                     text: refined.cleanedText,

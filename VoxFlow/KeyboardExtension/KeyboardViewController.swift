@@ -98,12 +98,12 @@ final class KeyboardSessionViewModel: ObservableObject {
     }
 
     var preferredHeight: CGFloat {
-        let base: CGFloat = 268
+        let base: CGFloat = 286
         if hasActiveBanner && activePicker != nil {
-            return 348
+            return 368
         }
         if hasActiveBanner || activePicker != nil {
-            return 312
+            return 328
         }
         return base
     }
@@ -189,7 +189,7 @@ final class KeyboardSessionViewModel: ObservableObject {
             activePicker = nil
         }
         notifyPreferredHeight()
-        showToast("Language: \(language.name)")
+        showToast("Voice: \(language.shortDisplayName)")
     }
 
     func toggleWhisperBoost() {
@@ -309,7 +309,8 @@ final class KeyboardSessionViewModel: ObservableObject {
             dictionary: store.dictionary,
             snippets: store.snippets,
             removeFillers: store.settings.removeFillersEnabled,
-            smartFormatting: store.settings.smartFormattingEnabled
+            smartFormatting: store.settings.smartFormattingEnabled,
+            languageCode: selectedLanguageCode
         )
 
         if let matchedID = localRefined.matchedSnippetID {
@@ -430,6 +431,13 @@ final class KeyboardSessionViewModel: ObservableObject {
     func openMainAppPermissions() {
         VoxFlowHaptics.light()
         if let url = URL(string: "voxflow://permissions") {
+            onOpenURL?(url)
+        }
+    }
+
+    func openAddKeyword() {
+        VoxFlowHaptics.light()
+        if let url = URL(string: "voxflow://add-keyword") {
             onOpenURL?(url)
         }
     }

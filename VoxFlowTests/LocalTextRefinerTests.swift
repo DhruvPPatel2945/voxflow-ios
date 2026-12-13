@@ -100,4 +100,44 @@ final class LocalTextRefinerTests: XCTestCase {
         XCTAssertFalse(qa.answer.isEmpty)
         XCTAssertFalse(qa.citations.isEmpty)
     }
+
+    func testGujlishTransliterationAndRefinement() {
+        let raw = "કેમ છો ભાઈ આજે સાંજે 5 vagye na wait 6 vagye meeting છે navi line ફાઇલ મોકલજો"
+        let result = LocalTextRefiner.refine(
+            rawText: raw,
+            style: .natural,
+            dictionary: [],
+            snippets: [],
+            removeFillers: true,
+            smartFormatting: true,
+            languageCode: LanguageOption.gujlishCode
+        )
+        let lower = result.cleanedText.lowercased()
+        XCTAssertTrue(lower.contains("kem cho bhai"))
+        XCTAssertTrue(lower.contains("6 vagye meeting che"))
+        XCTAssertTrue(result.cleanedText.contains("\n"))
+        XCTAssertTrue(lower.contains("file mokaljo"))
+    }
+
+    func testHinglishTransliterationAndKeywords() {
+        let raw = "um भाई आज शाम office में meeting है nayi line hashtag VoxFlow"
+        let customEntry = DictionaryEntry(
+            term: "VoxFlow",
+            spokenAliases: ["box flow"],
+            category: "Product"
+        )
+        let result = LocalTextRefiner.refine(
+            rawText: raw,
+            style: .natural,
+            dictionary: [customEntry],
+            snippets: [],
+            removeFillers: true,
+            smartFormatting: true,
+            languageCode: LanguageOption.hinglishCode
+        )
+        let lower = result.cleanedText.lowercased()
+        XCTAssertTrue(lower.contains("bhai aaj shaam office mein meeting hai"))
+        XCTAssertTrue(result.cleanedText.contains("\n"))
+        XCTAssertTrue(result.cleanedText.contains("#VoxFlow"))
+    }
 }

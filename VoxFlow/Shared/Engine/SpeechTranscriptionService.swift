@@ -225,8 +225,8 @@ public final class SpeechTranscriptionService: ObservableObject {
             throw err
         }
 
-        let locale = Locale(identifier: languageCode)
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
+        let recognizer = Self.resolveSpeechRecognizer(for: languageCode)
+        guard let recognizer, recognizer.isAvailable else {
             let err = SpeechTranscriptionError.recognizerUnavailable(languageCode)
             errorMessage = err.localizedDescription
             throw err
@@ -324,7 +324,8 @@ public final class SpeechTranscriptionService: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if let result {
-                    self.liveTranscript = result.bestTranscription.formattedString
+                    let rawFormatted = result.bestTranscription.formattedString
+                    self.liveTranscript = self.transformTranscriptForActiveLanguage(rawFormatted)
                     if result.isFinal {
                         self.finishRecognitionWaiter(with: self.liveTranscript)
                     }
@@ -376,14 +377,18 @@ public final class SpeechTranscriptionService: ObservableObject {
         recognitionTask = nil
         recognitionRequest = nil
 
-        var finalTranscript = appleTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        var finalTranscript = transformTranscriptForActiveLanguage(
+            appleTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
 
         // Optional local Whisper pass if an adapter is installed and audio was saved
         if whisperAdapter.isAvailable, let savedFileName {
             let audioURL = AppGroupStore.shared.sharedAudioDirectoryURL().appendingPathComponent(savedFileName)
             if let whisperText = try? await whisperAdapter.transcribe(audioFileURL: audioURL, languageCode: activeLanguageCode),
                !whisperText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                finalTranscript = whisperText.trimmingCharacters(in: .whitespacesAndNewlines)
+                finalTranscript = transformTranscriptForActiveLanguage(
+                    whisperText.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
             }
         }
 
@@ -423,6 +428,29 @@ public final class SpeechTranscriptionService: ObservableObject {
     }
 
     // MARK: - Private Helpers
+
+    private static func resolveSpeechRecognizer(for languageCode: String) -> SFSpeechRecognizer? {
+        let candidates = LanguageOption.speechRecognizerLocaleCandidates(for: languageCode)
+        var firstValid: SFSpeechRecognizer?
+        for candidate in candidates {
+            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: candidate)) {
+                if recognizer.isAvailable {
+                    return recognizer
+                }
+                if firstValid == nil {
+                    firstValid = recognizer
+                }
+            }
+        }
+        return firstValid ?? SFSpeechRecognizer()
+    }
+
+    private func transformTranscriptForActiveLanguage(_ text: String) -> String {
+        guard LanguageOption.isRomanizedIndic(activeLanguageCode) else {
+            return text
+        }
+        return IndicRomanizer.romanize(text, languageCode: activeLanguageCode)
+    }
 
     private func updateAudioMeter(level: Float) {
         // Smooth attack/decay for pleasing Studio Editorial waveform motion

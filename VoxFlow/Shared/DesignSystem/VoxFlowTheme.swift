@@ -304,3 +304,233 @@ public struct RecordingPulseButton: View {
         }
     }
 }
+
+// MARK: - Wispr Studio Equalizer View
+
+public struct WisprEqualizerView: View {
+    public var samples: [CGFloat]
+    public var isRecording: Bool
+    public var isProcessing: Bool
+    public var barCount: Int
+    public var maxHeight: CGFloat
+
+    public init(
+        samples: [CGFloat],
+        isRecording: Bool,
+        isProcessing: Bool = false,
+        barCount: Int = 28,
+        maxHeight: CGFloat = 42
+    ) {
+        self.samples = samples
+        self.isRecording = isRecording
+        self.isProcessing = isProcessing
+        self.barCount = barCount
+        self.maxHeight = maxHeight
+    }
+
+    private var symmetricBars: [CGFloat] {
+        let count = max(6, barCount)
+        let half = count / 2
+        let tail = samples.isEmpty ? Array(repeating: CGFloat(0.14), count: half) : Array(samples.suffix(half))
+        let padded: [CGFloat]
+        if tail.count < half {
+            padded = Array(repeating: CGFloat(0.14), count: half - tail.count) + tail
+        } else {
+            padded = tail
+        }
+        return padded + padded.reversed()
+    }
+
+    public var body: some View {
+        HStack(alignment: .center, spacing: 3) {
+            ForEach(Array(symmetricBars.enumerated()), id: \.offset) { index, value in
+                let centerDist = abs(Double(index) - Double(barCount - 1) / 2.0) / max(1.0, Double(barCount) / 2.0)
+                let envelope = CGFloat(1.0 - centerDist * 0.35)
+                let rawLevel = isRecording ? max(0.14, min(1.0, value * envelope)) : (isProcessing ? 0.28 : 0.14)
+                Capsule(style: .continuous)
+                    .fill(barColor(level: rawLevel, centerDistance: centerDist))
+                    .frame(width: 3, height: max(4, rawLevel * maxHeight))
+                    .animation(VoxFlowTheme.quickSpring, value: rawLevel)
+            }
+        }
+        .frame(height: maxHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isRecording ? "Wispr live equalizer active" : "Wispr equalizer idle")
+    }
+
+    private func barColor(level: CGFloat, centerDistance: Double) -> Color {
+        if isProcessing {
+            return Color.accentAmber.opacity(0.75)
+        }
+        guard isRecording else {
+            return Color.inkSecondary.opacity(0.28)
+        }
+        if level > 0.68 || centerDistance < 0.25 {
+            return Color.recordingCoral
+        }
+        return Color.accentAmber
+    }
+}
+
+// MARK: - Wispr Signature Voice Orb (Tap or Hold to Talk)
+
+public struct WisprVoiceOrbButton: View {
+    public var isRecording: Bool
+    public var isProcessing: Bool
+    public var audioLevel: Float
+    public var size: CGFloat
+    public var supportsHoldToTalk: Bool
+    public var onTapToggle: () -> Void
+    public var onHoldStart: (() -> Void)?
+    public var onHoldEnd: (() -> Void)?
+
+    @State private var pulseRing: Bool = false
+    @State private var pressStartDate: Date?
+    @State private var didActivateHold: Bool = false
+    @State private var holdTask: Task<Void, Never>?
+
+    public init(
+        isRecording: Bool,
+        isProcessing: Bool = false,
+        audioLevel: Float = 0,
+        size: CGFloat = 64,
+        supportsHoldToTalk: Bool = true,
+        onTapToggle: @escaping () -> Void,
+        onHoldStart: (() -> Void)? = nil,
+        onHoldEnd: (() -> Void)? = nil
+    ) {
+        self.isRecording = isRecording
+        self.isProcessing = isProcessing
+        self.audioLevel = audioLevel
+        self.size = size
+        self.supportsHoldToTalk = supportsHoldToTalk
+        self.onTapToggle = onTapToggle
+        self.onHoldStart = onHoldStart
+        self.onHoldEnd = onHoldEnd
+    }
+
+    private var reactiveScale: CGFloat {
+        guard isRecording else { return 1.0 }
+        return 1.04 + CGFloat(min(max(audioLevel, 0), 1)) * 0.28
+    }
+
+    public var body: some View {
+        ZStack {
+            // Outer reactive acoustic halo
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(isRecording ? 0.34 : 0.22),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: size * 0.32,
+                        endRadius: size * 0.95
+                    )
+                )
+                .frame(width: size * 1.55, height: size * 1.55)
+                .scaleEffect(isRecording ? reactiveScale : (pulseRing ? 1.06 : 0.95))
+                .animation(.easeOut(duration: 0.12), value: audioLevel)
+
+            // Crisp studio border ring
+            Circle()
+                .strokeBorder(
+                    (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(isRecording ? 0.65 : 0.35),
+                    lineWidth: isRecording ? 2 : 1.5
+                )
+                .frame(width: size * 1.16, height: size * 1.16)
+                .scaleEffect(isRecording ? (pulseRing ? 1.14 : 1.0) : 1.0)
+
+            // Main tactile orb
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: isRecording
+                            ? [Color.recordingCoral, Color(hex: 0xDC2626)]
+                            : [Color.accentAmber, Color(hex: 0xD97706)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: size, height: size)
+                .shadow(
+                    color: (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.38),
+                    radius: isRecording ? 14 : 8,
+                    y: 4
+                )
+
+            if isProcessing {
+                ProgressView()
+                    .tint(.white)
+            } else if isRecording {
+                Image(systemName: "checkmark")
+                    .font(.system(size: size * 0.34, weight: .bold))
+                    .foregroundStyle(.white)
+            } else {
+                Image(systemName: "waveform")
+                    .font(.system(size: size * 0.38, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: size * 1.35, height: size * 1.35)
+        .contentShape(Circle())
+        .opacity(isProcessing ? 0.72 : 1.0)
+        .allowsHitTesting(!isProcessing)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard pressStartDate == nil else { return }
+                    pressStartDate = Date()
+                    VoxFlowHaptics.light()
+
+                    guard supportsHoldToTalk, onHoldStart != nil, !isRecording else { return }
+                    holdTask?.cancel()
+                    holdTask = Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 340_000_000)
+                        guard !Task.isCancelled, pressStartDate != nil, !isRecording else { return }
+                        didActivateHold = true
+                        onHoldStart?()
+                    }
+                }
+                .onEnded { _ in
+                    holdTask?.cancel()
+                    holdTask = nil
+                    let startedHold = didActivateHold
+                    pressStartDate = nil
+                    didActivateHold = false
+
+                    if startedHold {
+                        onHoldEnd?()
+                    } else {
+                        onTapToggle()
+                    }
+                }
+        )
+        .onAppear {
+            updateRingAnimation(active: isRecording)
+        }
+        .onDisappear {
+            holdTask?.cancel()
+            holdTask = nil
+        }
+        .onChange(of: isRecording) { _, active in
+            updateRingAnimation(active: active)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(isRecording ? "Stop and insert dictation" : "Tap or hold to dictate")
+    }
+
+    private func updateRingAnimation(active: Bool) {
+        if active {
+            withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
+                pulseRing = true
+            }
+        } else {
+            withAnimation(VoxFlowTheme.quickSpring) {
+                pulseRing = false
+            }
+        }
+    }
+}

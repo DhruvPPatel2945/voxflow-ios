@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		ECE799864404B200B90E9B02 /* VoxFlowTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */; };
+		B1C2D3E4F5061728394A5B6C /* IndicRomanizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* IndicRomanizer.swift */; };
+		C1D2E3F405162738495A6B7C /* IndicRomanizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* IndicRomanizer.swift */; };
 		0094F60A7D2C64E5D4AABDA1 /* VoxFlowTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */; };
 		07ECD55348E49CA8F6F71631 /* LocalTextRefiner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */; };
 		FBFD65CEA2BA4D575800BC26 /* LocalTextRefiner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */; };
@@ -71,6 +73,7 @@
 
 /* Begin PBXFileReference section */
 		70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoxFlowTheme.swift"; path = "VoxFlow/Shared/DesignSystem/VoxFlowTheme.swift"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60718293A4B5C /* IndicRomanizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "IndicRomanizer.swift"; path = "VoxFlow/Shared/Engine/IndicRomanizer.swift"; sourceTree = SOURCE_ROOT; };
 		42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LocalTextRefiner.swift"; path = "VoxFlow/Shared/Engine/LocalTextRefiner.swift"; sourceTree = SOURCE_ROOT; };
 		D1E071E4F834ADC7113CACF8 /* MeetingIntelligenceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MeetingIntelligenceEngine.swift"; path = "VoxFlow/Shared/Engine/MeetingIntelligenceEngine.swift"; sourceTree = SOURCE_ROOT; };
 		67418DAFA1B3C18D1A2E0477 /* OptionalLLMRefiner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OptionalLLMRefiner.swift"; path = "VoxFlow/Shared/Engine/OptionalLLMRefiner.swift"; sourceTree = SOURCE_ROOT; };
@@ -122,6 +125,7 @@
 			isa = PBXGroup;
 			children = (
 				70CDC8E6CDD83970F026B8CC /* VoxFlowTheme.swift */,
+				A1B2C3D4E5F60718293A4B5C /* IndicRomanizer.swift */,
 				42FB0C4F187EE33F80E41680 /* LocalTextRefiner.swift */,
 				D1E071E4F834ADC7113CACF8 /* MeetingIntelligenceEngine.swift */,
 				67418DAFA1B3C18D1A2E0477 /* OptionalLLMRefiner.swift */,
@@ -280,6 +284,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ECE799864404B200B90E9B02 /* VoxFlowTheme.swift in Sources */,
+				B1C2D3E4F5061728394A5B6C /* IndicRomanizer.swift in Sources */,
 				07ECD55348E49CA8F6F71631 /* LocalTextRefiner.swift in Sources */,
 				2EEAA26A5F49BA461CD1A9BB /* MeetingIntelligenceEngine.swift in Sources */,
 				00327D1B7F80620726441D23 /* OptionalLLMRefiner.swift in Sources */,
@@ -303,6 +308,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0094F60A7D2C64E5D4AABDA1 /* VoxFlowTheme.swift in Sources */,
+				C1D2E3F405162738495A6B7C /* IndicRomanizer.swift in Sources */,
 				FBFD65CEA2BA4D575800BC26 /* LocalTextRefiner.swift in Sources */,
 				8C331A6F3D8FF9501BA774ED /* MeetingIntelligenceEngine.swift in Sources */,
 				81943AD51095110CD7FA4984 /* OptionalLLMRefiner.swift in Sources */,
