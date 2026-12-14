@@ -16,7 +16,7 @@ public enum WhisperAdapterError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .modelNotInstalled:
-            return "Local Whisper model is not bundled yet; using Apple On-Device Speech."
+            return "Local Whisper model is not bundled yet; using Apple Speech."
         }
     }
 }
@@ -56,15 +56,18 @@ public enum SpeechTranscriptionError: LocalizedError {
 private final class AudioTapBridge: @unchecked Sendable {
     private let lock = NSLock()
     private var audioFile: AVAudioFile?
+    private var pendingAudioFileURL: URL?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private let whisperBoost: Bool
 
     init(
         audioFile: AVAudioFile?,
+        pendingAudioFileURL: URL? = nil,
         recognitionRequest: SFSpeechAudioBufferRecognitionRequest?,
         whisperBoost: Bool
     ) {
         self.audioFile = audioFile
+        self.pendingAudioFileURL = pendingAudioFileURL
         self.recognitionRequest = recognitionRequest
         self.whisperBoost = whisperBoost
     }
@@ -77,6 +80,12 @@ private final class AudioTapBridge: @unchecked Sendable {
 
         lock.lock()
         let request = recognitionRequest
+        if audioFile == nil, let url = pendingAudioFileURL {
+            pendingAudioFileURL = nil
+            if buffer.format.sampleRate > 0, buffer.format.channelCount > 0 {
+                audioFile = try? AVAudioFile(forWriting: url, settings: buffer.format.settings)
+            }
+        }
         let file = audioFile
         lock.unlock()
 
@@ -92,6 +101,7 @@ private final class AudioTapBridge: @unchecked Sendable {
         recognitionRequest?.endAudio()
         recognitionRequest = nil
         audioFile = nil
+        pendingAudioFileURL = nil
         lock.unlock()
     }
 
@@ -147,6 +157,8 @@ public final class SpeechTranscriptionService: ObservableObject {
     @Published public var waveformSamples: [CGFloat] = Array(repeating: 0.08, count: 28)
     @Published public var elapsedSeconds: Double = 0.0
     @Published public var errorMessage: String? = nil
+    @Published public var activeResolvedLocale: String = "en-US"
+    @Published public var statusHint: String? = nil
 
     private let whisperAdapter: WhisperLocalTranscriber
     private var audioEngine: AVAudioEngine?
@@ -158,12 +170,40 @@ public final class SpeechTranscriptionService: ObservableObject {
     private var recordingStartDate: Date?
     private var activeAudioFileName: String?
     private var activeLanguageCode: String = "en-US"
+    private var bestNonEmptyTranscript: String = ""
     private var durationTimer: Timer?
     private var maxDurationLimit: Double?
     private var autoStopHandler: (() -> Void)?
     private var didTriggerAutoStop: Bool = false
     private var finalResultContinuation: CheckedContinuation<String, Never>?
     private var hasFinishedRecognition: Bool = false
+
+    /// High-frequency Hinglish & Gujlish vocabulary for `SFSpeechRecognizer` contextual biasing.
+    private static let indicContextualVocabulary: [String] = [
+        // Gujlish core greetings, daily phrases & connectors
+        "kem cho", "majama", "su kare che", "shu kare che", "saru che", "barabar",
+        "aaje", "kaale", "parso", "hamna", "pachi", "atyare", "savare", "sanje",
+        "mukli de", "mukli deje", "aavi jaje", "aavi ja", "jaine aavu", "chalo jaiye",
+        "khabar nathi", "koi vandho nahi", "vandho nahi", "bahu saru", "ekdum saras",
+        "tamne", "tame", "aapne", "hu", "maru", "taru", "amare", "tamare",
+        "kyare", "kevi rite", "ketla", "ketlu", "kya", "kon", "che ne", "chhe ne",
+        "ane pachi", "pan", "etle", "etle nahi", "pachhi", "joiye", "malse",
+        "phone karje", "call karje", "message karje", "reply aapje", "bhega thaiye",
+        "ghare", "office ma", "bahar", "jamvanu", "nashto", "chai", "paani",
+        // Hinglish core greetings, daily phrases & connectors
+        "kya haal hai", "theek hai", "sab theek hai", "bahut accha", "badiya",
+        "chalo", "bhai", "yaar", "dost", "matlab", "samajh gaya", "samajh gayi",
+        "kar dena", "bhej dena", "dekh lena", "bata dena", "mil lena", "aa jana",
+        "kal milte hain", "aaj milte hain", "abhi aata hoon", "thodi der mein",
+        "koi baat nahi", "bilkul", "zaroor", "pakka", "haan", "nahi", "accha",
+        "kya kar rahe ho", "kab milna hai", "kahan ho", "kaise ho", "kyun", "kitna",
+        "hai na", "aur phir", "lekin", "kyunki", "isliye", "phir bhi", "ho gaya",
+        "kaam ho gaya", "abhi busy hoon", "baad mein baat karte hain", "call karna",
+        "message karna", "send kar dena", "check kar lena", "update dena",
+        // Common Indian tech / work / everyday English terms
+        "VoxFlow", "WhatsApp", "UPI", "GPay", "Paytm", "Swiggy", "Zomato",
+        "meeting", "deadline", "deploy", "standup", "client", "invoice", "budget"
+    ]
 
     public init(whisperAdapter: WhisperLocalTranscriber = LocalWhisperStubAdapter()) {
         self.whisperAdapter = whisperAdapter
@@ -213,6 +253,8 @@ public final class SpeechTranscriptionService: ObservableObject {
         whisperBoost: Bool,
         saveAudioFile: Bool,
         maxDurationSeconds: Double? = 300,
+        contextualWords: [String] = [],
+        preferOfflineOnly: Bool = false,
         onAutoStop: (() -> Void)? = nil
     ) throws {
         if isRecording {
@@ -225,72 +267,76 @@ public final class SpeechTranscriptionService: ObservableObject {
             throw err
         }
 
-        let recognizer = Self.resolveSpeechRecognizer(for: languageCode)
-        guard let recognizer, recognizer.isAvailable else {
+        // Resolve locale safely along fallback chain (e.g., gujlish/hinglish -> en-IN -> en-US -> current)
+        guard let resolved = resolveSpeechRecognizer(for: languageCode) else {
             let err = SpeechTranscriptionError.recognizerUnavailable(languageCode)
             errorMessage = err.localizedDescription
             throw err
         }
+        let recognizer = resolved.recognizer
+        let resolvedLocaleID = resolved.localeIdentifier
 
         errorMessage = nil
         liveTranscript = ""
+        bestNonEmptyTranscript = ""
         audioLevel = 0.0
         waveformSamples = Array(repeating: 0.08, count: 28)
         elapsedSeconds = 0.0
         activeLanguageCode = languageCode
+        activeResolvedLocale = resolvedLocaleID
         maxDurationLimit = maxDurationSeconds
         autoStopHandler = onAutoStop
         didTriggerAutoStop = false
         hasFinishedRecognition = false
 
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(
-                .playAndRecord,
-                mode: .measurement,
-                options: [.duckOthers, .defaultToSpeaker, .allowBluetooth]
-            )
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
-        } catch {
-            let err = SpeechTranscriptionError.audioEngineFailed(error.localizedDescription)
-            errorMessage = err.localizedDescription
-            throw err
-        }
+        // Configure AVAudioSession with voice AGC enabled (.spokenAudio, never .measurement)
+        try configureAudioSessionForDictation()
 
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
-        let inputFormat = inputNode.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-            let err = SpeechTranscriptionError.audioEngineFailed("No active microphone input format.")
-            errorMessage = err.localizedDescription
-            throw err
-        }
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.taskHint = .dictation
-        if recognizer.supportsOnDeviceRecognition {
-            request.requiresOnDeviceRecognition = true
-        }
+        // Only force on-device recognition when explicitly requested AND supported by the device
+        request.requiresOnDeviceRecognition = preferOfflineOnly && recognizer.supportsOnDeviceRecognition
         if #available(iOS 16.0, *) {
             request.addsPunctuation = true
         }
 
+        // Attach contextual vocabulary (user Personal Dictionary + curated Hinglish/Gujlish biasing)
+        let contextualList = buildContextualStrings(
+            languageCode: languageCode,
+            extraWords: contextualWords
+        )
+        if !contextualList.isEmpty {
+            request.contextualStrings = contextualList
+        }
+
+        // Prepare optional audio file (using valid outputFormat or lazy creation on first native buffer)
         var outputAudioFile: AVAudioFile?
+        var pendingAudioURL: URL?
         if saveAudioFile {
             let fileName = "voxflow_\(UUID().uuidString).caf"
             let audioURL = AppGroupStore.shared.sharedAudioDirectoryURL().appendingPathComponent(fileName)
-            outputAudioFile = try? AVAudioFile(
-                forWriting: audioURL,
-                settings: inputFormat.settings
-            )
-            activeAudioFileName = outputAudioFile != nil ? fileName : nil
+            let currentFormat = inputNode.outputFormat(forBus: 0)
+            if currentFormat.sampleRate > 0, currentFormat.channelCount > 0 {
+                outputAudioFile = try? AVAudioFile(
+                    forWriting: audioURL,
+                    settings: currentFormat.settings
+                )
+            }
+            if outputAudioFile == nil {
+                pendingAudioURL = audioURL
+            }
+            activeAudioFileName = fileName
         } else {
             activeAudioFileName = nil
         }
 
         let bridge = AudioTapBridge(
             audioFile: outputAudioFile,
+            pendingAudioFileURL: pendingAudioURL,
             recognitionRequest: request,
             whisperBoost: whisperBoost
         )
@@ -300,8 +346,9 @@ public final class SpeechTranscriptionService: ObservableObject {
         self.recognitionRequest = request
         self.audioTapBridge = bridge
 
+        // Install tap with `format: nil` so AVAudioEngine always uses the live hardware format
         inputNode.removeTap(onBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
             let level = bridge.process(buffer: buffer)
             Task { @MainActor [weak self] in
                 guard let self, self.isRecording else { return }
@@ -317,29 +364,54 @@ public final class SpeechTranscriptionService: ObservableObject {
             bridge.detach()
             let err = SpeechTranscriptionError.audioEngineFailed(error.localizedDescription)
             errorMessage = err.localizedDescription
+            statusHint = nil
             throw err
         }
 
         recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            let hasResult = (result != nil)
+            let candidate = result?.bestTranscription.formattedString
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let isFinal = result?.isFinal ?? false
+            let errorInfo: (domain: String, code: Int, description: String)? = error.map { err in
+                let nsErr = err as NSError
+                return (nsErr.domain, nsErr.code, err.localizedDescription)
+            }
+
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if let result {
-                    let rawFormatted = result.bestTranscription.formattedString
-                    self.liveTranscript = self.transformTranscriptForActiveLanguage(rawFormatted)
-                    if result.isFinal {
-                        self.finishRecognitionWaiter(with: self.liveTranscript)
+                if hasResult {
+                    if !candidate.isEmpty {
+                        self.bestNonEmptyTranscript = candidate
+                        self.liveTranscript = candidate
+                    }
+                    if isFinal {
+                        let finalText = candidate.isEmpty ? self.bestNonEmptyTranscript : candidate
+                        self.finishRecognitionWaiter(with: finalText)
                     }
                 }
-                if let error {
-                    // Ignore expected cancellation errors when user stops or cancels recording
-                    let nsError = error as NSError
-                    let isBenignCancel = nsError.domain == "kAFAssistantErrorDomain" && (nsError.code == 216 || nsError.code == 1110)
-                    if !isBenignCancel && self.isRecording {
-                        self.errorMessage = error.localizedDescription
+                if let errorInfo {
+                    let benignAssistantCodes: Set<Int> = [203, 216, 301, 1110]
+                    let isBenignAssistantError = errorInfo.domain == "kAFAssistantErrorDomain"
+                        && benignAssistantCodes.contains(errorInfo.code)
+
+                    if self.isRecording && !isBenignAssistantError {
+                        self.errorMessage = errorInfo.description
                     }
-                    self.finishRecognitionWaiter(with: self.liveTranscript)
+
+                    let fallbackText = !self.bestNonEmptyTranscript.isEmpty
+                        ? self.bestNonEmptyTranscript
+                        : self.liveTranscript
+                    self.finishRecognitionWaiter(with: fallbackText)
                 }
             }
+        }
+
+        let option = LanguageOption.option(for: languageCode)
+        if whisperBoost {
+            statusHint = "Listening in \(option.name) · Boosted for quiet speech"
+        } else {
+            statusHint = "Listening in \(option.name)..."
         }
 
         recordingStartDate = Date()
@@ -352,43 +424,53 @@ public final class SpeechTranscriptionService: ObservableObject {
 
     public func stopRecording() async -> (transcript: String, duration: Double, audioFileName: String?) {
         guard isRecording || isProcessing else {
-            return (liveTranscript, elapsedSeconds, activeAudioFileName)
+            let fallback = !bestNonEmptyTranscript.isEmpty ? bestNonEmptyTranscript : liveTranscript
+            return (fallback, elapsedSeconds, activeAudioFileName)
         }
 
         stopElapsedTimer()
         isRecording = false
         isProcessing = true
+        statusHint = "Finalizing speech..."
 
         let duration = recordingStartDate.map { Date().timeIntervalSince($0) } ?? elapsedSeconds
         elapsedSeconds = duration
-        let savedFileName = activeAudioFileName
+        var savedFileName = activeAudioFileName
 
         teardownAudioEngine(endAudio: true)
 
-        // Wait briefly (up to 1.4s) for SFSpeechRecognizer to flush final tokens
+        // Wait up to 1.8s for SFSpeechRecognizer to flush final tokens
         let appleTranscript: String
         if hasFinishedRecognition {
-            appleTranscript = liveTranscript
+            appleTranscript = !liveTranscript.isEmpty ? liveTranscript : bestNonEmptyTranscript
         } else {
-            appleTranscript = await waitForFinalTranscript(timeoutSeconds: 1.4)
+            appleTranscript = await waitForFinalTranscript(timeoutSeconds: 1.8)
         }
 
         recognitionTask?.cancel()
         recognitionTask = nil
         recognitionRequest = nil
 
-        var finalTranscript = transformTranscriptForActiveLanguage(
-            appleTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
+        var finalTranscript = appleTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        if finalTranscript.isEmpty && !bestNonEmptyTranscript.isEmpty {
+            finalTranscript = bestNonEmptyTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        // Verify saved audio file actually exists on disk
+        if let fileName = savedFileName {
+            let audioURL = AppGroupStore.shared.sharedAudioDirectoryURL().appendingPathComponent(fileName)
+            if !FileManager.default.fileExists(atPath: audioURL.path) {
+                savedFileName = nil
+                activeAudioFileName = nil
+            }
+        }
 
         // Optional local Whisper pass if an adapter is installed and audio was saved
         if whisperAdapter.isAvailable, let savedFileName {
             let audioURL = AppGroupStore.shared.sharedAudioDirectoryURL().appendingPathComponent(savedFileName)
             if let whisperText = try? await whisperAdapter.transcribe(audioFileURL: audioURL, languageCode: activeLanguageCode),
                !whisperText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                finalTranscript = transformTranscriptForActiveLanguage(
-                    whisperText.trimmingCharacters(in: .whitespacesAndNewlines)
-                )
+                finalTranscript = whisperText.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
 
@@ -396,6 +478,7 @@ public final class SpeechTranscriptionService: ObservableObject {
         audioLevel = 0.0
         waveformSamples = Array(repeating: 0.08, count: 28)
         isProcessing = false
+        statusHint = nil
         deactivateAudioSession()
 
         return (finalTranscript, duration, savedFileName)
@@ -407,6 +490,7 @@ public final class SpeechTranscriptionService: ObservableObject {
         stopElapsedTimer()
         isRecording = false
         isProcessing = false
+        statusHint = nil
 
         teardownAudioEngine(endAudio: false)
         recognitionTask?.cancel()
@@ -421,6 +505,7 @@ public final class SpeechTranscriptionService: ObservableObject {
         }
 
         liveTranscript = ""
+        bestNonEmptyTranscript = ""
         audioLevel = 0.0
         waveformSamples = Array(repeating: 0.08, count: 28)
         elapsedSeconds = 0.0
@@ -429,27 +514,101 @@ public final class SpeechTranscriptionService: ObservableObject {
 
     // MARK: - Private Helpers
 
-    private static func resolveSpeechRecognizer(for languageCode: String) -> SFSpeechRecognizer? {
-        let candidates = LanguageOption.speechRecognizerLocaleCandidates(for: languageCode)
-        var firstValid: SFSpeechRecognizer?
+    private func configureAudioSessionForDictation() throws {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(
+                .record,
+                mode: .spokenAudio,
+                options: [.duckOthers]
+            )
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            do {
+                try session.setCategory(
+                    .playAndRecord,
+                    mode: .default,
+                    options: [.duckOthers, .defaultToSpeaker]
+                )
+                try session.setActive(true, options: .notifyOthersOnDeactivation)
+            } catch let fallbackError {
+                let err = SpeechTranscriptionError.audioEngineFailed(fallbackError.localizedDescription)
+                errorMessage = err.localizedDescription
+                throw err
+            }
+        }
+    }
+
+    private func resolveSpeechRecognizer(
+        for languageCode: String
+    ) -> (recognizer: SFSpeechRecognizer, localeIdentifier: String)? {
+        let option = LanguageOption.option(for: languageCode)
+        let primary = option.speechLocaleIdentifier
+        let lowerPrimary = primary.lowercased()
+
+        var candidates: [String] = [primary]
+        if lowerPrimary.hasPrefix("gu") {
+            candidates.append(contentsOf: ["hi-IN", "en-IN", "en-US"])
+        } else if lowerPrimary.hasPrefix("hi") {
+            candidates.append(contentsOf: ["en-IN", "en-US"])
+        } else if lowerPrimary == "en-in" {
+            candidates.append(contentsOf: ["en-US", "en-GB"])
+        } else if lowerPrimary != "en-us" {
+            candidates.append("en-US")
+        }
+        candidates.append(Locale.current.identifier.replacingOccurrences(of: "_", with: "-"))
+
+        var seen = Set<String>()
         for candidate in candidates {
-            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: candidate)) {
-                if recognizer.isAvailable {
-                    return recognizer
-                }
-                if firstValid == nil {
-                    firstValid = recognizer
+            let normalized = candidate.replacingOccurrences(of: "_", with: "-")
+            guard seen.insert(normalized.lowercased()).inserted else { continue }
+            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: normalized)),
+               recognizer.isAvailable {
+                return (recognizer, normalized)
+            }
+        }
+
+        // Last-resort: accept an initialized recognizer even if availability flag lags momentarily
+        for candidate in candidates {
+            let normalized = candidate.replacingOccurrences(of: "_", with: "-")
+            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: normalized)) {
+                return (recognizer, normalized)
+            }
+        }
+
+        return nil
+    }
+
+    private func buildContextualStrings(languageCode: String, extraWords: [String]) -> [String] {
+        var result: [String] = []
+        var seen = Set<String>()
+
+        func appendUnique(_ words: [String]) {
+            for word in words {
+                let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                if seen.insert(trimmed.lowercased()).inserted {
+                    result.append(trimmed)
                 }
             }
         }
-        return firstValid ?? SFSpeechRecognizer()
-    }
 
-    private func transformTranscriptForActiveLanguage(_ text: String) -> String {
-        guard LanguageOption.isRomanizedIndic(activeLanguageCode) else {
-            return text
+        appendUnique(extraWords)
+
+        let lower = languageCode.replacingOccurrences(of: "_", with: "-").lowercased()
+        let isIndicMode = lower == "en-in-hinglish"
+            || lower == "en-in-gujlish"
+            || lower == "en-in"
+            || lower == "hi-in"
+            || lower == "gu-in"
+            || lower.contains("hinglish")
+            || lower.contains("gujlish")
+
+        if isIndicMode {
+            appendUnique(Self.indicContextualVocabulary)
         }
-        return IndicRomanizer.romanize(text, languageCode: activeLanguageCode)
+
+        return result
     }
 
     private func updateAudioMeter(level: Float) {
@@ -520,16 +679,22 @@ public final class SpeechTranscriptionService: ObservableObject {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
                 guard let self else { return }
-                self.finishRecognitionWaiter(with: self.liveTranscript)
+                let fallback = !self.bestNonEmptyTranscript.isEmpty
+                    ? self.bestNonEmptyTranscript
+                    : self.liveTranscript
+                self.finishRecognitionWaiter(with: fallback)
             }
         }
     }
 
     private func finishRecognitionWaiter(with text: String) {
         hasFinishedRecognition = true
+        let resolved = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? bestNonEmptyTranscript
+            : text
         if let continuation = finalResultContinuation {
             finalResultContinuation = nil
-            continuation.resume(returning: text)
+            continuation.resume(returning: resolved)
         }
     }
 }

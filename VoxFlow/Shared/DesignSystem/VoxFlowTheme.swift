@@ -114,7 +114,7 @@ public enum VoxFlowHaptics {
     }
 }
 
-// MARK: - Card Surface Modifier
+// MARK: - Liquid Studio Card Surface Modifier
 
 public struct VoxFlowCardModifier: ViewModifier {
     public var padding: CGFloat
@@ -136,7 +136,23 @@ public struct VoxFlowCardModifier: ViewModifier {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.inkSecondary.opacity(0.14), lineWidth: 1)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(elevated ? 0.16 : 0.22),
+                                Color.inkSecondary.opacity(0.14)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
+                    )
+            )
+            .shadow(
+                color: Color.black.opacity(elevated ? 0.08 : 0.05),
+                radius: elevated ? 12 : 8,
+                x: 0,
+                y: elevated ? 5 : 3
             )
     }
 }
@@ -305,232 +321,222 @@ public struct RecordingPulseButton: View {
     }
 }
 
-// MARK: - Wispr Studio Equalizer View
+// MARK: - Voice Studio Orb Button (Audio-Reactive Multi-Ring Luminous Orb)
 
-public struct WisprEqualizerView: View {
-    public var samples: [CGFloat]
-    public var isRecording: Bool
-    public var isProcessing: Bool
-    public var barCount: Int
-    public var maxHeight: CGFloat
-
-    public init(
-        samples: [CGFloat],
-        isRecording: Bool,
-        isProcessing: Bool = false,
-        barCount: Int = 28,
-        maxHeight: CGFloat = 42
-    ) {
-        self.samples = samples
-        self.isRecording = isRecording
-        self.isProcessing = isProcessing
-        self.barCount = barCount
-        self.maxHeight = maxHeight
-    }
-
-    private var symmetricBars: [CGFloat] {
-        let count = max(6, barCount)
-        let half = count / 2
-        let tail = samples.isEmpty ? Array(repeating: CGFloat(0.14), count: half) : Array(samples.suffix(half))
-        let padded: [CGFloat]
-        if tail.count < half {
-            padded = Array(repeating: CGFloat(0.14), count: half - tail.count) + tail
-        } else {
-            padded = tail
-        }
-        return padded + padded.reversed()
-    }
-
-    public var body: some View {
-        HStack(alignment: .center, spacing: 3) {
-            ForEach(Array(symmetricBars.enumerated()), id: \.offset) { index, value in
-                let centerDist = abs(Double(index) - Double(barCount - 1) / 2.0) / max(1.0, Double(barCount) / 2.0)
-                let envelope = CGFloat(1.0 - centerDist * 0.35)
-                let rawLevel = isRecording ? max(0.14, min(1.0, value * envelope)) : (isProcessing ? 0.28 : 0.14)
-                Capsule(style: .continuous)
-                    .fill(barColor(level: rawLevel, centerDistance: centerDist))
-                    .frame(width: 3, height: max(4, rawLevel * maxHeight))
-                    .animation(VoxFlowTheme.quickSpring, value: rawLevel)
-            }
-        }
-        .frame(height: maxHeight)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isRecording ? "Wispr live equalizer active" : "Wispr equalizer idle")
-    }
-
-    private func barColor(level: CGFloat, centerDistance: Double) -> Color {
-        if isProcessing {
-            return Color.accentAmber.opacity(0.75)
-        }
-        guard isRecording else {
-            return Color.inkSecondary.opacity(0.28)
-        }
-        if level > 0.68 || centerDistance < 0.25 {
-            return Color.recordingCoral
-        }
-        return Color.accentAmber
-    }
-}
-
-// MARK: - Wispr Signature Voice Orb (Tap or Hold to Talk)
-
-public struct WisprVoiceOrbButton: View {
+public struct VoiceStudioOrbButton: View {
     public var isRecording: Bool
     public var isProcessing: Bool
     public var audioLevel: Float
     public var size: CGFloat
-    public var supportsHoldToTalk: Bool
-    public var onTapToggle: () -> Void
-    public var onHoldStart: (() -> Void)?
-    public var onHoldEnd: (() -> Void)?
+    public var action: () -> Void
 
-    @State private var pulseRing: Bool = false
-    @State private var pressStartDate: Date?
-    @State private var didActivateHold: Bool = false
-    @State private var holdTask: Task<Void, Never>?
+    @State private var ambientPulse: Bool = false
 
     public init(
         isRecording: Bool,
         isProcessing: Bool = false,
-        audioLevel: Float = 0,
-        size: CGFloat = 64,
-        supportsHoldToTalk: Bool = true,
-        onTapToggle: @escaping () -> Void,
-        onHoldStart: (() -> Void)? = nil,
-        onHoldEnd: (() -> Void)? = nil
+        audioLevel: Float = 0.0,
+        size: CGFloat = 84,
+        action: @escaping () -> Void
     ) {
         self.isRecording = isRecording
         self.isProcessing = isProcessing
         self.audioLevel = audioLevel
         self.size = size
-        self.supportsHoldToTalk = supportsHoldToTalk
-        self.onTapToggle = onTapToggle
-        self.onHoldStart = onHoldStart
-        self.onHoldEnd = onHoldEnd
+        self.action = action
     }
 
-    private var reactiveScale: CGFloat {
+    private var clampedLevel: CGFloat {
+        CGFloat(min(max(audioLevel, 0.0), 1.0))
+    }
+
+    private var outerRingScale: CGFloat {
+        guard isRecording else { return ambientPulse ? 1.08 : 1.0 }
+        return 1.18 + (clampedLevel * 0.42)
+    }
+
+    private var middleRingScale: CGFloat {
+        guard isRecording else { return 1.04 }
+        return 1.08 + (clampedLevel * 0.24)
+    }
+
+    private var coreScale: CGFloat {
         guard isRecording else { return 1.0 }
-        return 1.04 + CGFloat(min(max(audioLevel, 0), 1)) * 0.28
+        return 1.0 + (clampedLevel * 0.07)
     }
 
     public var body: some View {
-        ZStack {
-            // Outer reactive acoustic halo
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(isRecording ? 0.34 : 0.22),
-                            .clear
-                        ],
-                        center: .center,
-                        startRadius: size * 0.32,
-                        endRadius: size * 0.95
-                    )
-                )
-                .frame(width: size * 1.55, height: size * 1.55)
-                .scaleEffect(isRecording ? reactiveScale : (pulseRing ? 1.06 : 0.95))
-                .animation(.easeOut(duration: 0.12), value: audioLevel)
-
-            // Crisp studio border ring
-            Circle()
-                .strokeBorder(
-                    (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(isRecording ? 0.65 : 0.35),
-                    lineWidth: isRecording ? 2 : 1.5
-                )
-                .frame(width: size * 1.16, height: size * 1.16)
-                .scaleEffect(isRecording ? (pulseRing ? 1.14 : 1.0) : 1.0)
-
-            // Main tactile orb
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: isRecording
-                            ? [Color.recordingCoral, Color(hex: 0xDC2626)]
-                            : [Color.accentAmber, Color(hex: 0xD97706)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: size, height: size)
-                .shadow(
-                    color: (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.38),
-                    radius: isRecording ? 14 : 8,
-                    y: 4
-                )
-
-            if isProcessing {
-                ProgressView()
-                    .tint(.white)
-            } else if isRecording {
-                Image(systemName: "checkmark")
-                    .font(.system(size: size * 0.34, weight: .bold))
-                    .foregroundStyle(.white)
+        Button {
+            if isRecording {
+                VoxFlowHaptics.light()
             } else {
-                Image(systemName: "waveform")
-                    .font(.system(size: size * 0.38, weight: .bold))
-                    .foregroundStyle(.white)
+                VoxFlowHaptics.medium()
+            }
+            action()
+        } label: {
+            ZStack {
+                // Outer luminous halo ring
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(isRecording ? 0.28 : 0.16),
+                                (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.0)
+                            ],
+                            center: .center,
+                            startRadius: size * 0.35,
+                            endRadius: size * 0.78
+                        )
+                    )
+                    .frame(width: size * 1.48, height: size * 1.48)
+                    .scaleEffect(outerRingScale)
+                    .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
+
+                // Middle audio-reactive stroke ring
+                Circle()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: isRecording
+                                ? [Color.recordingCoral.opacity(0.75), Color.accentAmber.opacity(0.35)]
+                                : [Color.accentAmber.opacity(0.45), Color.accentAmber.opacity(0.12)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: isRecording ? 2.2 : 1.25
+                    )
+                    .frame(width: size * 1.14, height: size * 1.14)
+                    .scaleEffect(middleRingScale)
+                    .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
+
+                // Core studio orb
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: isRecording
+                                ? [Color.recordingCoral, Color(hex: 0xDC2626)]
+                                : [Color(hex: 0xFBBF24), Color.accentAmber],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: size, height: size)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(Color.white.opacity(0.32), lineWidth: 1)
+                    )
+                    .shadow(
+                        color: (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.42),
+                        radius: isRecording ? 18 : 12,
+                        x: 0,
+                        y: 6
+                    )
+                    .scaleEffect(coreScale)
+                    .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
+
+                // Center glyph
+                if isProcessing {
+                    ProgressView()
+                        .tint(.white)
+                        .scaleEffect(1.1)
+                } else if isRecording {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.white)
+                        .frame(width: size * 0.3, height: size * 0.3)
+                        .shadow(color: Color.black.opacity(0.15), radius: 2, y: 1)
+                } else {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: size * 0.36, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0x111318))
+                }
+            }
+            .frame(width: size * 1.5, height: size * 1.5)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isProcessing)
+        .animation(VoxFlowTheme.springAnimation, value: isRecording)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                ambientPulse = true
             }
         }
-        .frame(width: size * 1.35, height: size * 1.35)
-        .contentShape(Circle())
-        .opacity(isProcessing ? 0.72 : 1.0)
-        .allowsHitTesting(!isProcessing)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard pressStartDate == nil else { return }
-                    pressStartDate = Date()
-                    VoxFlowHaptics.light()
+        .accessibilityLabel(isRecording ? "Stop dictation" : "Start dictation")
+    }
+}
 
-                    guard supportsHoldToTalk, onHoldStart != nil, !isRecording else { return }
-                    holdTask?.cancel()
-                    holdTask = Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 340_000_000)
-                        guard !Task.isCancelled, pressStartDate != nil, !isRecording else { return }
-                        didActivateHold = true
-                        onHoldStart?()
-                    }
-                }
-                .onEnded { _ in
-                    holdTask?.cancel()
-                    holdTask = nil
-                    let startedHold = didActivateHold
-                    pressStartDate = nil
-                    didActivateHold = false
+// MARK: - Quick Language Pill Bar (English · Hinglish · Gujlish)
 
-                    if startedHold {
-                        onHoldEnd?()
-                    } else {
-                        onTapToggle()
-                    }
-                }
-        )
-        .onAppear {
-            updateRingAnimation(active: isRecording)
-        }
-        .onDisappear {
-            holdTask?.cancel()
-            holdTask = nil
-        }
-        .onChange(of: isRecording) { _, active in
-            updateRingAnimation(active: active)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(isRecording ? "Stop and insert dictation" : "Tap or hold to dictate")
+public struct QuickLanguagePillBar: View {
+    public var selectedLanguageCode: String
+    public var compact: Bool
+    public var onSelect: (LanguageOption) -> Void
+
+    public init(
+        selectedLanguageCode: String,
+        compact: Bool = false,
+        onSelect: @escaping (LanguageOption) -> Void
+    ) {
+        self.selectedLanguageCode = selectedLanguageCode
+        self.compact = compact
+        self.onSelect = onSelect
     }
 
-    private func updateRingAnimation(active: Bool) {
-        if active {
-            withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
-                pulseRing = true
-            }
-        } else {
-            withAnimation(VoxFlowTheme.quickSpring) {
-                pulseRing = false
+    private func isSelected(_ option: LanguageOption) -> Bool {
+        let current = selectedLanguageCode.replacingOccurrences(of: "_", with: "-").lowercased()
+        let target = option.id.replacingOccurrences(of: "_", with: "-").lowercased()
+        if current == target {
+            return true
+        }
+        // Highlight "English" pill for standard English variants (excluding Hinglish/Gujlish)
+        if target == "en-us" && current.hasPrefix("en-") && !current.contains("hinglish") && !current.contains("gujlish") {
+            return true
+        }
+        return false
+    }
+
+    public var body: some View {
+        HStack(spacing: compact ? 4 : 6) {
+            ForEach(LanguageOption.quickModes) { option in
+                let active = isSelected(option)
+                Button {
+                    VoxFlowHaptics.light()
+                    onSelect(option)
+                } label: {
+                    HStack(spacing: compact ? 3 : 5) {
+                        Text(option.flag)
+                            .font(.system(size: compact ? 11 : 13))
+                        Text(compact ? option.shortLabel : option.name)
+                            .font(.system(size: compact ? 11.5 : 13, weight: active ? .semibold : .medium, design: .rounded))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, compact ? 9 : 13)
+                    .padding(.vertical, compact ? 5 : 7)
+                    .foregroundStyle(active ? Color(hex: 0x111318) : Color.inkSecondary)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(active ? Color.accentAmber : Color.clear)
+                    )
+                    .shadow(
+                        color: active ? Color.accentAmber.opacity(0.28) : Color.clear,
+                        radius: 6,
+                        x: 0,
+                        y: 2
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Switch dictation language to \(option.name)")
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
+        .padding(compact ? 3 : 4)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color.surfaceElevated)
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(Color.inkSecondary.opacity(0.14), lineWidth: 0.75)
+        )
+        .animation(VoxFlowTheme.quickSpring, value: selectedLanguageCode)
     }
 }

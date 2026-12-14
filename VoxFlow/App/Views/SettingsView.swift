@@ -29,10 +29,33 @@ struct SettingsView: View {
             Form {
                 // MARK: - Speech & Language
                 Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Quick Language Mode")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.inkSecondary)
+
+                        QuickLanguagePillBar(
+                            selectedLanguageCode: store.settings.languageCode,
+                            compact: false
+                        ) { option in
+                            var updated = store.settings
+                            updated.languageCode = option.id
+                            store.saveSettings(updated)
+                            VoxFlowHaptics.light()
+                        }
+                    }
+                    .padding(.vertical, 4)
+
+                    Picker("All Languages (40+)", selection: binding(\.languageCode)) {
+                        ForEach(LanguageOption.supportedLanguages) { lang in
+                            Text("\(lang.flag) \(lang.name)").tag(lang.id)
+                        }
+                    }
+
                     Picker("Speech Engine", selection: binding(\.engineMode)) {
                         ForEach(TranscriptionEngineMode.allCases) { mode in
                             VStack(alignment: .leading) {
-                                Text(mode.displayName)
+                                Text(mode == .hybridAuto ? "\(mode.displayName) (Recommended)" : mode.displayName)
                                 Text(mode.subtitle)
                                     .font(.caption)
                                     .foregroundStyle(Color.inkSecondary)
@@ -41,10 +64,14 @@ struct SettingsView: View {
                         }
                     }
 
-                    Picker("Default Language", selection: binding(\.languageCode)) {
-                        ForEach(LanguageOption.supportedLanguages) { lang in
-                            Text("\(lang.flag) \(lang.name)").tag(lang.id)
-                        }
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "bolt.shield.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.successSage)
+                            .padding(.top, 2)
+                        Text("Hybrid Auto (Default) is recommended for the fastest, highest-accuracy English, Hinglish, and Gujlish dictation without requiring manual offline model downloads.")
+                            .font(.caption)
+                            .foregroundStyle(Color.inkSecondary)
                     }
 
                     Toggle(isOn: binding(\.whisperBoostEnabled)) {
@@ -57,9 +84,7 @@ struct SettingsView: View {
                     }
                     .tint(Color.accentAmber)
                 } header: {
-                    Text("Speech Recognition")
-                } footer: {
-                    Text("Choose Gujlish or Hinglish to speak Gujarati or Hindi mixed with English and automatically output clean Romanized text.")
+                    Text("Speech & Language")
                 }
 
                 // MARK: - Writing Intelligence
@@ -67,7 +92,7 @@ struct SettingsView: View {
                     Toggle(isOn: binding(\.removeFillersEnabled)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Automatic Filler Removal")
-                            Text("Strips \"um\", \"uh\", \"like\", and false starts while preserving meaning.")
+                            Text("Strips English, Hinglish, and Gujlish filler words and false starts while preserving meaning.")
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
                         }
@@ -77,7 +102,7 @@ struct SettingsView: View {
                     Toggle(isOn: binding(\.smartFormattingEnabled)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Smart Formatting & Self-Correction")
-                            Text("Turns spoken lists into bullets and applies mid-sentence corrections.")
+                            Text("Turns spoken lists into bullets, adds automatic punctuation, and applies mid-sentence corrections.")
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
                         }
@@ -85,21 +110,6 @@ struct SettingsView: View {
                     .tint(Color.accentAmber)
                 } header: {
                     Text("Text Refinement")
-                }
-
-                // MARK: - Voice Keywords Cheat Sheet
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Built-In Voice Keywords")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.inkPrimary)
-                        Text("Say “new line” / “nayi line” / “navi line”, “new paragraph”, “bullet point”, “question mark”, “full stop”, or “hashtag <word>” while speaking.")
-                            .font(.caption)
-                            .foregroundStyle(Color.inkSecondary)
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text("Voice Keywords")
                 }
 
                 // MARK: - Privacy
@@ -117,7 +127,7 @@ struct SettingsView: View {
                     HStack(spacing: 10) {
                         Image(systemName: "lock.shield.fill")
                             .foregroundStyle(Color.successSage)
-                        Text("All core transcription, text cleanup, and meeting intelligence run 100% locally on your iPhone.")
+                        Text("All text cleanup, personal dictionary biasing, and meeting intelligence run 100% locally on your iPhone.")
                             .font(.caption)
                             .foregroundStyle(Color.inkSecondary)
                     }
@@ -207,7 +217,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Setup")
                 } footer: {
-                    Text("VoxFlow 1.0 · 100% Free & Open Source · On-Device First")
+                    Text("VoxFlow 2.0 · 100% Free & Open Source · Liquid Studio")
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 12)
                 }
@@ -222,7 +232,7 @@ struct SettingsView: View {
             ) {
                 Button("Clear History", role: .destructive) {
                     store.clearHistory()
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    VoxFlowHaptics.success()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {

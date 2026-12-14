@@ -48,10 +48,10 @@ struct CompactQWERTYView: View {
             rowThree
             rowFour
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
-        .background(VoxFlowTheme.canvasBackground)
+        .padding(.horizontal, 5)
+        .padding(.top, 7)
+        .padding(.bottom, 7)
+        .background(Color.clear)
     }
 
     // MARK: - Rows
@@ -160,7 +160,7 @@ struct CompactQWERTYView: View {
                 width: 78,
                 height: keyHeight,
                 isHighlighted: false,
-                isPrimaryReturn: true
+                isPrimaryReturn: isAccentReturnLabel
             ) {
                 VoxFlowHaptics.light()
                 onNewLine()
@@ -169,6 +169,11 @@ struct CompactQWERTYView: View {
                 }
             }
         }
+    }
+
+    private var isAccentReturnLabel: Bool {
+        let lower = returnKeyLabel.lowercased()
+        return lower == "send" || lower == "search" || lower == "go" || lower == "done"
     }
 
     @ViewBuilder
@@ -280,7 +285,7 @@ struct CompactQWERTYView: View {
     }
 }
 
-// MARK: - Key Components
+// MARK: - Liquid Studio Key Components
 
 private struct CharacterKeyButton: View {
     let label: String
@@ -292,14 +297,28 @@ private struct CharacterKeyButton: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 20, weight: .regular, design: .default))
+                .font(.system(size: 20, weight: .regular, design: .rounded))
                 .foregroundStyle(VoxFlowTheme.inkPrimary)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(isPressed ? VoxFlowTheme.surfaceElevated : VoxFlowTheme.surfaceCard)
-                        .shadow(color: Color.black.opacity(0.16), radius: 0, x: 0, y: 1)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(
+                                    isPressed
+                                        ? VoxFlowTheme.accentAmber.opacity(0.32)
+                                        : VoxFlowTheme.inkSecondary.opacity(0.14),
+                                    lineWidth: 0.75
+                                )
+                        )
+                        .shadow(
+                            color: Color.black.opacity(isPressed ? 0.05 : 0.13),
+                            radius: isPressed ? 0.5 : 1.2,
+                            x: 0,
+                            y: isPressed ? 0.4 : 1.2
+                        )
                 )
         }
         .buttonStyle(TactileKeyButtonStyle(isPressed: $isPressed))
@@ -327,38 +346,58 @@ private struct ActionKeyButton: View {
                         .font(.system(size: 16, weight: .medium))
                 } else if let title {
                     Text(title)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
                 }
             }
             .foregroundStyle(foregroundColor)
             .frame(width: width, height: height)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(backgroundColor)
-                    .shadow(color: Color.black.opacity(0.16), radius: 0, x: 0, y: 1)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(borderColor, lineWidth: 0.75)
+                    )
+                    .shadow(
+                        color: shadowColor,
+                        radius: isPressed ? 0.5 : 1.2,
+                        x: 0,
+                        y: isPressed ? 0.4 : 1.2
+                    )
             )
         }
         .buttonStyle(TactileKeyButtonStyle(isPressed: $isPressed))
     }
 
     private var foregroundColor: Color {
-        if isCapsLocked {
+        if isCapsLocked || isPrimaryReturn {
             return .white
-        }
-        if isPrimaryReturn {
-            return VoxFlowTheme.inkPrimary
         }
         return VoxFlowTheme.inkPrimary
     }
 
     private var backgroundColor: Color {
-        if isCapsLocked {
-            return VoxFlowTheme.accentAmber
+        if isCapsLocked || isPrimaryReturn {
+            return isPressed ? VoxFlowTheme.accentAmber.opacity(0.84) : VoxFlowTheme.accentAmber
         }
         if isHighlighted {
             return VoxFlowTheme.surfaceCard
         }
         return isPressed ? VoxFlowTheme.surfaceCard : VoxFlowTheme.surfaceElevated
+    }
+
+    private var borderColor: Color {
+        if isCapsLocked || isPrimaryReturn {
+            return Color.white.opacity(0.24)
+        }
+        return VoxFlowTheme.inkSecondary.opacity(isPressed ? 0.24 : 0.14)
+    }
+
+    private var shadowColor: Color {
+        if isCapsLocked || isPrimaryReturn {
+            return VoxFlowTheme.accentAmber.opacity(isPressed ? 0.14 : 0.26)
+        }
+        return Color.black.opacity(isPressed ? 0.05 : 0.12)
     }
 }
 
@@ -371,15 +410,29 @@ private struct SpaceBarKey: View {
     var body: some View {
         Button(action: action) {
             Text("VoxFlow")
-                .font(.system(size: 13, weight: .medium))
-                .tracking(0.3)
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .tracking(0.35)
                 .foregroundStyle(VoxFlowTheme.inkSecondary)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(isPressed ? VoxFlowTheme.surfaceElevated : VoxFlowTheme.surfaceCard)
-                        .shadow(color: Color.black.opacity(0.16), radius: 0, x: 0, y: 1)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(
+                                    isPressed
+                                        ? VoxFlowTheme.accentAmber.opacity(0.28)
+                                        : VoxFlowTheme.inkSecondary.opacity(0.14),
+                                    lineWidth: 0.75
+                                )
+                        )
+                        .shadow(
+                            color: Color.black.opacity(isPressed ? 0.05 : 0.13),
+                            radius: isPressed ? 0.5 : 1.2,
+                            x: 0,
+                            y: isPressed ? 0.4 : 1.2
+                        )
                 )
         }
         .buttonStyle(TactileKeyButtonStyle(isPressed: $isPressed))
@@ -401,11 +454,26 @@ private struct RepeatingBackspaceKey: View {
             .foregroundStyle(VoxFlowTheme.inkPrimary)
             .frame(width: 42, height: height)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(isPressed ? VoxFlowTheme.surfaceCard : VoxFlowTheme.surfaceElevated)
-                    .shadow(color: Color.black.opacity(0.16), radius: 0, x: 0, y: 1)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(
+                                isPressed
+                                    ? VoxFlowTheme.accentAmber.opacity(0.3)
+                                    : VoxFlowTheme.inkSecondary.opacity(0.14),
+                                lineWidth: 0.75
+                            )
+                    )
+                    .shadow(
+                        color: Color.black.opacity(isPressed ? 0.05 : 0.12),
+                        radius: isPressed ? 0.5 : 1.2,
+                        x: 0,
+                        y: isPressed ? 0.4 : 1.2
+                    )
             )
-            .scaleEffect(isPressed ? 0.96 : 1.0)
+            .scaleEffect(isPressed ? 0.95 : 1.0)
+            .animation(.spring(response: 0.16, dampingFraction: 0.8), value: isPressed)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -461,8 +529,8 @@ private struct TactileKeyButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .animation(.spring(response: 0.16, dampingFraction: 0.8), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 isPressed = pressed
             }

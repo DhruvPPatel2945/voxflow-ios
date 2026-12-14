@@ -22,6 +22,7 @@ final class KeyboardSessionViewModel: ObservableObject {
     @Published var selectedLanguageCode: String
     @Published var hasFullAccess: Bool = false
     @Published var hasMicrophonePermission: Bool = false
+    @Published var hasSpeechPermission: Bool = false
     @Published var isNotetakerConflict: Bool = false
     @Published var needsInputModeSwitchKey: Bool = true
     @Published var returnKeyLabel: String = "return"
@@ -30,6 +31,7 @@ final class KeyboardSessionViewModel: ObservableObject {
     @Published var showAudioSessionFallback: Bool = false
     @Published var statusToast: String?
     @Published var activePicker: KeyboardInlinePicker?
+    @Published var recentAppDictationToPaste: DictationItem?
 
     let maxDurationSeconds: Double = 300
 
@@ -45,6 +47,7 @@ final class KeyboardSessionViewModel: ObservableObject {
 
     private var cancellables: Set<AnyCancellable> = []
     private var toastDismissTask: Task<Void, Never>?
+    private var lastKnownHistoryID: UUID?
 
     init(
         store: AppGroupStore? = nil,
@@ -56,6 +59,7 @@ final class KeyboardSessionViewModel: ObservableObject {
         self.transcriptionService = resolvedTranscriptionService
         self.selectedStyle = resolvedStore.settings.defaultStyle
         self.selectedLanguageCode = resolvedStore.settings.languageCode
+        self.lastKnownHistoryID = resolvedStore.history.first?.id
 
         resolvedTranscriptionService.objectWillChange
             .sink { [weak self] _ in
@@ -67,6 +71,7 @@ final class KeyboardSessionViewModel: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.isNotetakerConflict = self.store.isNotetakerRecording
+                self.checkForRecentAppDictation()
                 self.objectWillChange.send()
                 self.notifyPreferredHeight()
             }
@@ -84,28 +89,44 @@ final class KeyboardSessionViewModel: ObservableObject {
     }
 
     var currentLanguage: LanguageOption {
-        LanguageOption.supportedLanguages.first { $0.id == selectedLanguageCode }
-            ?? LanguageOption.supportedLanguages.first
-            ?? LanguageOption(id: "en-US", name: "English (US)", flag: "🇺🇸")
+        LanguageOption.option(for: selectedLanguageCode)
     }
 
     var whisperBoostEnabled: Bool {
         store.settings.whisperBoostEnabled
     }
 
+    var engineModeBadgeLabel: String {
+        switch store.settings.engineMode {
+        case .appleOnDevice:
+            return "On-Device"
+        case .localWhisper:
+            return "Whisper"
+        case .hybridAuto:
+            return "Hybrid Auto"
+        }
+    }
+
     var hasActiveBanner: Bool {
-        !hasFullAccess || !hasMicrophonePermission || isNotetakerConflict || showAudioSessionFallback
+        !hasFullAccess
+            || !hasMicrophonePermission
+            || !hasSpeechPermission
+            || isNotetakerConflict
+            || showAudioSessionFallback
     }
 
     var preferredHeight: CGFloat {
-        let base: CGFloat = 286
-        if hasActiveBanner && activePicker != nil {
-            return 368
+        var height: CGFloat = (mode == .voice) ? 296 : 268
+        if hasActiveBanner {
+            height += 42
         }
-        if hasActiveBanner || activePicker != nil {
-            return 328
+        if activePicker != nil {
+            height += 40
         }
-        return base
+        if mode == .voice && recentAppDictationToPaste != nil {
+            height += 38
+        }
+        return min(height, 384)
     }
 
     var formattedElapsedTime: String {
@@ -124,6 +145,7 @@ final class KeyboardSessionViewModel: ObservableObject {
         store.reloadAll()
         self.hasFullAccess = hasFullAccess
         self.hasMicrophonePermission = SpeechTranscriptionService.microphonePermissionGranted()
+        self.hasSpeechPermission = SpeechTranscriptionService.speechPermissionGranted()
         self.isNotetakerConflict = store.isNotetakerRecording
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
         self.returnKeyLabel = Self.label(for: returnKeyType)
@@ -133,6 +155,7 @@ final class KeyboardSessionViewModel: ObservableObject {
             self.selectedLanguageCode = store.settings.languageCode
         }
 
+        checkForRecentAppDictation()
         notifyPreferredHeight()
     }
 
@@ -140,11 +163,73 @@ final class KeyboardSessionViewModel: ObservableObject {
         onPreferredHeightChange?(preferredHeight)
     }
 
+    // MARK: - Host-App Handoff Auto-Paste
+
+    private func checkForRecentAppDictation() {
+        guard let latest = store.history.first else {
+            return
+        }
+
+        if let existing = recentAppDictationToPaste,
+           Date().timeIntervalSince(existing.createdAt) > 120 {
+            recentAppDictationToPaste = nil
+        }
+
+        guard latest.id != lastKnownHistoryID else {
+            return
+        }
+
+        lastKnownHistoryID = latest.id
+
+        let cleaned = latest.cleanedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ageSeconds = Date().timeIntervalSince(latest.createdAt)
+        if latest.status == .completed,
+           !cleaned.isEmpty,
+           ageSeconds >= -5,
+           ageSeconds <= 120 {
+            withAnimation(VoxFlowTheme.springAnimation) {
+                recentAppDictationToPaste = latest
+                showAudioSessionFallback = false
+            }
+        }
+    }
+
+    func pasteRecentAppDictation() {
+        guard let item = recentAppDictationToPaste else { return }
+        let cleaned = item.cleanedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            dismissRecentAppDictation()
+            return
+        }
+
+        let payload = formattedInsertionPayload(for: cleaned)
+        onInsertText?(payload)
+        lastInsertedText = payload
+        lastErrorMessage = nil
+        showAudioSessionFallback = false
+        lastKnownHistoryID = item.id
+
+        withAnimation(VoxFlowTheme.springAnimation) {
+            recentAppDictationToPaste = nil
+        }
+        notifyPreferredHeight()
+        triggerNotificationHaptic(.success)
+        showToast("Pasted from VoxFlow")
+    }
+
+    func dismissRecentAppDictation() {
+        VoxFlowHaptics.light()
+        withAnimation(VoxFlowTheme.springAnimation) {
+            recentAppDictationToPaste = nil
+        }
+        notifyPreferredHeight()
+    }
+
     // MARK: - User Actions
 
     func toggleMode() {
         VoxFlowHaptics.light()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+        withAnimation(VoxFlowTheme.springAnimation) {
             mode = (mode == .voice) ? .qwerty : .voice
             activePicker = nil
         }
@@ -153,7 +238,7 @@ final class KeyboardSessionViewModel: ObservableObject {
 
     func togglePicker(_ picker: KeyboardInlinePicker) {
         VoxFlowHaptics.light()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+        withAnimation(VoxFlowTheme.springAnimation) {
             activePicker = (activePicker == picker) ? nil : picker
         }
         notifyPreferredHeight()
@@ -165,7 +250,7 @@ final class KeyboardSessionViewModel: ObservableObject {
         var updated = store.settings
         updated.defaultStyle = style
         store.saveSettings(updated)
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+        withAnimation(VoxFlowTheme.springAnimation) {
             activePicker = nil
         }
         notifyPreferredHeight()
@@ -185,11 +270,11 @@ final class KeyboardSessionViewModel: ObservableObject {
         var updated = store.settings
         updated.languageCode = language.id
         store.saveSettings(updated)
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+        withAnimation(VoxFlowTheme.springAnimation) {
             activePicker = nil
         }
         notifyPreferredHeight()
-        showToast("Voice: \(language.shortDisplayName)")
+        showToast("Language: \(language.name)")
     }
 
     func toggleWhisperBoost() {
@@ -226,6 +311,7 @@ final class KeyboardSessionViewModel: ObservableObject {
     func startDictation() {
         store.reloadAll()
         hasMicrophonePermission = SpeechTranscriptionService.microphonePermissionGranted()
+        hasSpeechPermission = SpeechTranscriptionService.speechPermissionGranted()
         isNotetakerConflict = store.isNotetakerRecording
 
         guard hasFullAccess else {
@@ -235,8 +321,14 @@ final class KeyboardSessionViewModel: ObservableObject {
             return
         }
 
-        guard hasMicrophonePermission else {
-            lastErrorMessage = "Microphone permission is required. Enable it in the VoxFlow app."
+        guard hasMicrophonePermission && hasSpeechPermission else {
+            if !hasMicrophonePermission && !hasSpeechPermission {
+                lastErrorMessage = "Microphone and Speech Recognition permissions are required. Enable both in the VoxFlow app."
+            } else if !hasMicrophonePermission {
+                lastErrorMessage = "Microphone permission is required. Enable it in the VoxFlow app."
+            } else {
+                lastErrorMessage = "Speech Recognition permission is required. Enable it in the VoxFlow app."
+            }
             triggerNotificationHaptic(.warning)
             notifyPreferredHeight()
             return
@@ -254,13 +346,18 @@ final class KeyboardSessionViewModel: ObservableObject {
         activePicker = nil
         notifyPreferredHeight()
 
+        let contextualWords = store.dictionary.map(\.term) + store.dictionary.flatMap(\.spokenAliases)
+        let preferOfflineOnly = store.settings.engineMode == .appleOnDevice
+
         do {
             onSetIdleTimerDisabled?(true)
             try transcriptionService.startRecording(
                 languageCode: selectedLanguageCode,
                 whisperBoost: store.settings.whisperBoostEnabled,
                 saveAudioFile: !store.settings.zeroDataRetention,
-                maxDurationSeconds: maxDurationSeconds
+                maxDurationSeconds: maxDurationSeconds,
+                contextualWords: contextualWords,
+                preferOfflineOnly: preferOfflineOnly
             ) { [weak self] in
                 Task { @MainActor [weak self] in
                     await self?.stopAndInsertDictation()
@@ -349,6 +446,7 @@ final class KeyboardSessionViewModel: ObservableObject {
                 errorMessage: nil,
                 audioFileName: result.audioFileName
             )
+            lastKnownHistoryID = item.id
             store.recordDictation(item)
         }
 
@@ -416,6 +514,7 @@ final class KeyboardSessionViewModel: ObservableObject {
 
     func openFallbackRecorder() {
         VoxFlowHaptics.light()
+        lastKnownHistoryID = store.history.first?.id
         if let url = URL(string: "voxflow://record") {
             onOpenURL?(url)
         }
@@ -431,13 +530,6 @@ final class KeyboardSessionViewModel: ObservableObject {
     func openMainAppPermissions() {
         VoxFlowHaptics.light()
         if let url = URL(string: "voxflow://permissions") {
-            onOpenURL?(url)
-        }
-    }
-
-    func openAddKeyword() {
-        VoxFlowHaptics.light()
-        if let url = URL(string: "voxflow://add-keyword") {
             onOpenURL?(url)
         }
     }
@@ -466,6 +558,7 @@ final class KeyboardSessionViewModel: ObservableObject {
                 errorMessage: message,
                 audioFileName: audioFileName
             )
+            lastKnownHistoryID = failedItem.id
             store.recordDictation(failedItem)
         }
 
@@ -486,14 +579,14 @@ final class KeyboardSessionViewModel: ObservableObject {
 
     private func showToast(_ message: String) {
         toastDismissTask?.cancel()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+        withAnimation(VoxFlowTheme.springAnimation) {
             statusToast = message
         }
         toastDismissTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                withAnimation(VoxFlowTheme.springAnimation) {
                     if self?.statusToast == message {
                         self?.statusToast = nil
                     }

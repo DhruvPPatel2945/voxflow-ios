@@ -4,16 +4,29 @@ import UIKit
 struct HomeView: View {
     @EnvironmentObject private var store: AppGroupStore
     @EnvironmentObject private var navState: AppNavigationState
+    @Environment(\.scenePhase) private var scenePhase
 
     @StateObject private var speechService = SpeechTranscriptionService()
     @State private var selectedStyle: WritingStylePreset = .natural
     @State private var selectedLanguageCode: String = "en-US"
+    @State private var micGranted: Bool = false
+    @State private var speechGranted: Bool = false
+    @State private var isRequestingPermissions: Bool = false
     @State private var lastRawOutput: String = ""
     @State private var lastCleanedOutput: String = ""
     @State private var showRawDiff: Bool = true
+    @State private var expandedHistoryRawIDs: Set<UUID> = []
     @State private var searchText: String = ""
     @State private var dismissSetupBanner: Bool = false
     @State private var toastMessage: String?
+
+    private var contextualWords: [String] {
+        store.dictionary.map(\.term) + store.dictionary.flatMap(\.spokenAliases)
+    }
+
+    private var currentLanguageOption: LanguageOption {
+        LanguageOption.option(for: selectedLanguageCode)
+    }
 
     private var filteredHistory: [DictationItem] {
         guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -21,9 +34,12 @@ struct HomeView: View {
         }
         let q = searchText.lowercased()
         return store.history.filter { item in
-            item.cleanedText.lowercased().contains(q)
+            let lang = LanguageOption.option(for: item.languageCode)
+            return item.cleanedText.lowercased().contains(q)
                 || item.rawText.lowercased().contains(q)
                 || item.style.displayName.lowercased().contains(q)
+                || lang.shortLabel.lowercased().contains(q)
+                || lang.name.lowercased().contains(q)
         }
     }
 
@@ -44,7 +60,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         heroStatsSection
 
-                        if !dismissSetupBanner && (!isVoxFlowKeyboardEnabled || !SpeechTranscriptionService.microphonePermissionGranted()) {
+                        if !dismissSetupBanner && (!isVoxFlowKeyboardEnabled || !micGranted || !speechGranted) {
                             setupReminderCard
                         }
 
@@ -69,20 +85,15 @@ struct HomeView: View {
             }
             .navigationTitle("VoxFlow")
             .searchable(text: $searchText, prompt: "Search dictation history")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        navState.showAddKeywordSheet = true
-                    } label: {
-                        Label("Add Keyword", systemImage: "plus.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.accentAmber)
-                    }
-                }
-            }
             .onAppear {
                 selectedStyle = store.settings.defaultStyle
                 selectedLanguageCode = store.settings.languageCode
+                refreshPermissionStatus()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    refreshPermissionStatus()
+                }
             }
             .onChange(of: store.settings.defaultStyle) { _, newValue in
                 selectedStyle = newValue
@@ -107,12 +118,12 @@ struct HomeView: View {
                 Image(systemName: "lock.shield.fill")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Color.successSage)
-                Text("100% Free · On-Device")
+                Text("100% Free · Liquid Studio")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.inkPrimary)
                 Spacer()
-                Text("4x faster")
-                    .font(.caption.weight(.bold))
+                Text("EN · Hinglish · Gujlish")
+                    .font(.caption2.weight(.bold))
                     .foregroundStyle(Color.accentAmber)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
@@ -196,9 +207,7 @@ struct HomeView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
+                    openIOSSettings()
                 } label: {
                     Label("Open iOS Settings", systemImage: "gear")
                         .font(.caption.weight(.semibold))
@@ -233,21 +242,111 @@ struct HomeView: View {
         )
     }
 
-    // MARK: - Wispr Voice Studio Card
+    // MARK: - Live Readiness & Permissions Strip
+
+    private var liveReadinessStrip: some View {
+        HStack(spacing: 8) {
+            readinessPill(
+                title: "Mic",
+                icon: micGranted ? "mic.fill" : "mic.slash.fill",
+                isReady: micGranted,
+                isInteractive: !micGranted
+            ) {
+                requestPermissionsInline()
+            }
+
+            readinessPill(
+                title: "Speech",
+                icon: speechGranted ? "waveform" : "exclamationmark.triangle.fill",
+                isReady: speechGranted,
+                isInteractive: !speechGranted
+            ) {
+                requestPermissionsInline()
+            }
+
+            HStack(spacing: 5) {
+                Text(currentLanguageOption.flag)
+                    .font(.caption2)
+                Text("Mode: \(currentLanguageOption.shortLabel)")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.inkPrimary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(Color.surfaceElevated)
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.accentAmber.opacity(0.28), lineWidth: 1)
+                    )
+            )
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func readinessPill(
+        title: String,
+        icon: String,
+        isReady: Bool,
+        isInteractive: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let tint = isReady ? Color.successSage : Color.recordingCoral
+        return Button {
+            if isInteractive {
+                action()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(tint)
+                    .frame(width: 6, height: 6)
+                Image(systemName: icon)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(tint)
+                Text(isReady ? title : "\(title) · Tap")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(isReady ? Color.inkPrimary : tint)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(tint.opacity(0.12))
+                    .overlay(
+                        Capsule()
+                            .stroke(tint.opacity(isReady ? 0.25 : 0.45), lineWidth: 1)
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isInteractive || isRequestingPermissions)
+    }
+
+    // MARK: - Live Practice & Dictation Studio Card
 
     private var liveDictationStudioCard: some View {
         VStack(alignment: .leading, spacing: 14) {
+            // Live Readiness & Permissions Strip
+            liveReadinessStrip
+
+            // 1-Tap Quick Language Switcher (English · Hinglish · Gujlish)
+            QuickLanguagePillBar(
+                selectedLanguageCode: selectedLanguageCode,
+                compact: false
+            ) { option in
+                selectLanguage(option)
+            }
+
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(speechService.isRecording ? Color.recordingCoral : Color.accentAmber)
-                            .frame(width: 8, height: 8)
-                        Text("Wispr Voice Studio")
-                            .font(.headline)
-                            .foregroundStyle(Color.inkPrimary)
-                    }
-                    Text("Tap or hold the orb · Auto-cleaned in \(LanguageOption.option(for: selectedLanguageCode).shortDisplayName)")
+                    Text("Dictation Studio")
+                        .font(VoxFlowTheme.Typography.sectionHeader)
+                        .foregroundStyle(Color.inkPrimary)
+                    Text("Tap the orb to speak · Auto-cleaned with \(selectedStyle.displayName)")
                         .font(.caption)
                         .foregroundStyle(Color.inkSecondary)
                 }
@@ -262,70 +361,13 @@ struct HomeView: View {
                 }
             }
 
-            // Quick 1-Tap Language Pills (Gujlish / Hinglish / EN + Full Picker)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(LanguageOption.quickSelectLanguages.prefix(4)) { lang in
-                        let isSelected = lang.id.caseInsensitiveCompare(selectedLanguageCode) == .orderedSame
-                        Button {
-                            selectStudioLanguage(lang.id)
-                        } label: {
-                            HStack(spacing: 5) {
-                                Text(lang.flag)
-                                    .font(.caption)
-                                Text(lang.shortDisplayName)
-                                    .font(.caption.weight(.bold))
-                            }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 7)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected ? Color.inkPrimary : Color.surfaceElevated)
-                            )
-                            .foregroundStyle(isSelected ? Color.canvasBackground : Color.inkPrimary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Menu {
-                        ForEach(LanguageOption.supportedLanguages) { lang in
-                            Button("\(lang.flag) \(lang.name)") {
-                                selectStudioLanguage(lang.id)
-                            }
-                        }
-                    } label: {
-                        let currentLang = LanguageOption.option(for: selectedLanguageCode)
-                        HStack(spacing: 5) {
-                            Image(systemName: "globe")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Color.accentAmber)
-                            Text(
-                                LanguageOption.quickSelectLanguages.prefix(4).contains(where: { $0.id.caseInsensitiveCompare(selectedLanguageCode) == .orderedSame })
-                                    ? "More"
-                                    : currentLang.shortDisplayName
-                            )
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.inkPrimary)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption2)
-                                .foregroundStyle(Color.inkSecondary)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(Color.surfaceElevated))
-                    }
-                }
-            }
-
-            // Style & Keyword Quick Row
-            HStack(spacing: 8) {
+            // Style & Full Language Menu Pickers
+            HStack(spacing: 10) {
                 Menu {
                     ForEach(WritingStylePreset.allCases) { preset in
                         Button {
                             selectedStyle = preset
-                            var updated = store.settings
-                            updated.defaultStyle = preset
-                            store.saveSettings(updated)
+                            VoxFlowHaptics.light()
                         } label: {
                             Label(preset.displayName, systemImage: preset.iconName)
                         }
@@ -346,100 +388,104 @@ struct HomeView: View {
                     .background(Capsule().fill(Color.surfaceElevated))
                 }
 
-                Button {
-                    navState.showAddKeywordSheet = true
+                Menu {
+                    ForEach(LanguageOption.supportedLanguages) { lang in
+                        Button("\(lang.flag) \(lang.name)") {
+                            selectLanguage(lang)
+                        }
+                    }
                 } label: {
-                    Label("New Keyword", systemImage: "plus")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.accentAmber)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(Color.accentAmber.opacity(0.14)))
+                    HStack(spacing: 6) {
+                        Text(currentLanguageOption.flag)
+                        Text(currentLanguageOption.name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.inkPrimary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2)
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Color.surfaceElevated))
                 }
-                .buttonStyle(.plain)
 
                 Spacer()
             }
 
-            // Wispr Centered Acoustic Voice Orb & Equalizer HUD
-            VStack(spacing: 12) {
-                WisprEqualizerView(
-                    samples: speechService.waveformSamples,
-                    isRecording: speechService.isRecording,
-                    isProcessing: speechService.isProcessing,
-                    barCount: 28,
-                    maxHeight: 38
-                )
-
-                WisprVoiceOrbButton(
+            // Audio-Reactive Studio Orb & Live Waveform
+            HStack(spacing: 16) {
+                VoiceStudioOrbButton(
                     isRecording: speechService.isRecording,
                     isProcessing: speechService.isProcessing,
                     audioLevel: speechService.audioLevel,
-                    size: 68,
-                    supportsHoldToTalk: true,
-                    onTapToggle: {
-                        toggleStudioRecording()
-                    },
-                    onHoldStart: {
-                        if !speechService.isRecording && !speechService.isProcessing {
-                            startStudioRecordingIfNeeded()
-                        }
-                    },
-                    onHoldEnd: {
-                        if speechService.isRecording {
-                            stopAndProcessStudioRecording()
-                        }
-                    }
-                )
+                    size: 76
+                ) {
+                    toggleStudioRecording()
+                }
 
-                if speechService.isRecording {
-                    Text(
-                        speechService.liveTranscript.isEmpty
-                            ? "Listening in \(LanguageOption.option(for: selectedLanguageCode).shortDisplayName)… Tap ✓ or release"
-                            : speechService.liveTranscript
-                    )
-                    .font(.subheadline)
-                    .foregroundStyle(speechService.liveTranscript.isEmpty ? Color.inkSecondary : Color.inkPrimary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 8)
-                } else if speechService.isProcessing {
-                    Text("Refining fillers, keywords & \(selectedStyle.displayName) tone…")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.inkSecondary)
-                } else {
-                    VStack(spacing: 4) {
-                        Text("Tap or Hold the Orb to Speak")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.inkPrimary)
-                        Text(studioVoiceHint)
+                VStack(alignment: .leading, spacing: 6) {
+                    if speechService.isRecording {
+                        LiveWaveformView(samples: speechService.waveformSamples, isRecording: speechService.isRecording)
+                            .frame(height: 36)
+                        Text(speechService.liveTranscript.isEmpty ? "Listening in \(currentLanguageOption.shortLabel)…" : speechService.liveTranscript)
                             .font(.caption)
                             .foregroundStyle(Color.inkSecondary)
-                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    } else if speechService.isProcessing {
+                        Text("Polishing your \(currentLanguageOption.shortLabel) speech…")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.inkPrimary)
+                        Text("Removing fillers & applying \(selectedStyle.displayName) formatting")
+                            .font(.caption)
+                            .foregroundStyle(Color.inkSecondary)
+                    } else {
+                        Text("Tap the studio orb to dictate")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.inkPrimary)
+                        Text("Speak naturally in English, Hinglish, or Gujlish. See Raw vs. Polished output instantly.")
+                            .font(.caption)
+                            .foregroundStyle(Color.inkSecondary)
                     }
                 }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .padding(.horizontal, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.canvasBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(
-                                speechService.isRecording
-                                    ? Color.recordingCoral.opacity(0.45)
-                                    : Color.accentAmber.opacity(0.22),
-                                lineWidth: 1
-                            )
-                    )
-            )
+            .padding(.vertical, 4)
+
+            if let hint = speechService.statusHint, !hint.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.accentAmber)
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(Color.inkSecondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.surfaceElevated)
+                )
+            }
 
             if let error = speechService.errorMessage, !error.isEmpty {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(Color.recordingCoral)
+                HStack(alignment: .center, spacing: 8) {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.recordingCoral)
+                    Spacer()
+                    if !micGranted || !speechGranted {
+                        Button("Fix") {
+                            requestPermissionsInline()
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.recordingCoral))
+                    }
+                }
             }
 
             // Raw vs AI-Cleaned Output Diff
@@ -478,7 +524,7 @@ struct HomeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("AI-CLEANED (\(selectedStyle.displayName.uppercased()))")
+                        Text("POLISHED (\(selectedStyle.displayName.uppercased()) · \(currentLanguageOption.shortLabel.uppercased()))")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(Color.successSage)
                         Text(lastCleanedOutput)
@@ -532,8 +578,17 @@ struct HomeView: View {
         }
         .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(Color.surfaceCard)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(
+                            speechService.isRecording
+                                ? Color.recordingCoral.opacity(0.35)
+                                : Color.inkSecondary.opacity(0.10),
+                            lineWidth: 1
+                        )
+                )
         )
     }
 
@@ -543,7 +598,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Recent Dictations")
-                    .font(.headline)
+                    .font(VoxFlowTheme.Typography.sectionHeader)
                     .foregroundStyle(Color.inkPrimary)
                 Spacer()
                 Text("\(filteredHistory.count)")
@@ -562,7 +617,7 @@ struct HomeView: View {
                     Text(store.history.isEmpty ? "No dictations yet" : "No matching dictations")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.inkPrimary)
-                    Text("Tap the studio mic above or dictate from the VoxFlow Keyboard in any app.")
+                    Text("Tap the studio orb above or dictate from the VoxFlow Keyboard in any app.")
                         .font(.caption)
                         .foregroundStyle(Color.inkSecondary)
                         .multilineTextAlignment(.center)
@@ -575,7 +630,7 @@ struct HomeView: View {
                         .fill(Color.surfaceCard)
                 )
             } else {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 12) {
                     ForEach(filteredHistory) { item in
                         dictationCard(item)
                     }
@@ -585,14 +640,26 @@ struct HomeView: View {
     }
 
     private func dictationCard(_ item: DictationItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        let lang = LanguageOption.option(for: item.languageCode)
+        let hasDistinctRaw = !item.rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && item.rawText.trimmingCharacters(in: .whitespacesAndNewlines) != item.cleanedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isRawExpanded = expandedHistoryRawIDs.contains(item.id)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
                 Label(item.style.displayName, systemImage: item.style.iconName)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(Color.accentAmber)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Capsule().fill(Color.accentAmber.opacity(0.14)))
+
+                Text("\(lang.flag) \(lang.shortLabel)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.inkPrimary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.surfaceElevated))
 
                 if item.status == .failed {
                     Label("Failed", systemImage: "exclamationmark.circle.fill")
@@ -611,11 +678,31 @@ struct HomeView: View {
             }
 
             Text(item.cleanedText.isEmpty ? (item.errorMessage ?? "No speech detected") : item.cleanedText)
-                .font(.subheadline)
+                .font(.body)
+                .lineSpacing(2)
                 .foregroundStyle(item.status == .failed ? Color.recordingCoral : Color.inkPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 14) {
+            if hasDistinctRaw && isRawExpanded {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("RAW SPOKEN")
+                        .font(.caption2.weight(.bold))
+                        .tracking(0.6)
+                        .foregroundStyle(Color.inkSecondary)
+                    Text(item.rawText)
+                        .font(.caption)
+                        .foregroundStyle(Color.inkSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.surfaceElevated)
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            HStack(spacing: 12) {
                 Label("\(item.wordCount) words", systemImage: "textformat.abc")
                     .font(.caption2)
                     .foregroundStyle(Color.inkSecondary)
@@ -623,6 +710,23 @@ struct HomeView: View {
                 Label(formatDuration(item.durationSeconds), systemImage: "timer")
                     .font(.caption2)
                     .foregroundStyle(Color.inkSecondary)
+
+                if hasDistinctRaw {
+                    Button {
+                        withAnimation(VoxFlowTheme.springAnimation) {
+                            if isRawExpanded {
+                                expandedHistoryRawIDs.remove(item.id)
+                            } else {
+                                expandedHistoryRawIDs.insert(item.id)
+                            }
+                        }
+                    } label: {
+                        Text(isRawExpanded ? "Hide Raw" : "Raw")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.accentAmber)
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 Spacer()
 
@@ -658,8 +762,12 @@ struct HomeView: View {
         }
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.surfaceCard)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.inkSecondary.opacity(0.08), lineWidth: 1)
+                )
         )
         .contextMenu {
             Button {
@@ -667,6 +775,14 @@ struct HomeView: View {
                 showToast("Copied to clipboard")
             } label: {
                 Label("Copy Text", systemImage: "doc.on.doc")
+            }
+            if hasDistinctRaw {
+                Button {
+                    UIPasteboard.general.string = item.rawText
+                    showToast("Copied raw speech")
+                } label: {
+                    Label("Copy Raw Speech", systemImage: "quote.opening")
+                }
             }
             if item.status == .failed {
                 Button {
@@ -685,64 +801,74 @@ struct HomeView: View {
 
     // MARK: - Actions
 
-    private var studioVoiceHint: String {
-        if LanguageOption.isGujlish(selectedLanguageCode) {
-            return "Gujlish active: speak Gujarati + English naturally. Try keywords like \"navi line\" or \"bullet\"."
-        }
-        if LanguageOption.isHinglish(selectedLanguageCode) {
-            return "Hinglish active: speak Hindi + English naturally. Try keywords like \"nayi line\" or \"bullet\"."
-        }
-        return "Supports English, Gujlish & Hinglish, plus keywords like \"new line\", \"bullet\", and \"hashtag\"."
+    private func selectLanguage(_ option: LanguageOption) {
+        selectedLanguageCode = option.id
+        var updated = store.settings
+        updated.languageCode = option.id
+        store.saveSettings(updated)
+        VoxFlowHaptics.light()
     }
 
-    private func selectStudioLanguage(_ code: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        selectedLanguageCode = code
-        var updated = store.settings
-        updated.languageCode = code
-        store.saveSettings(updated)
+    private func refreshPermissionStatus() {
+        micGranted = SpeechTranscriptionService.microphonePermissionGranted()
+        speechGranted = SpeechTranscriptionService.speechPermissionGranted()
+    }
+
+    private func requestPermissionsInline() {
+        Task {
+            isRequestingPermissions = true
+            let granted = await speechService.requestPermissions()
+            refreshPermissionStatus()
+            isRequestingPermissions = false
+            if granted {
+                speechService.errorMessage = nil
+                VoxFlowHaptics.success()
+                showToast("Mic & Speech ready")
+            } else {
+                VoxFlowHaptics.warning()
+                openIOSSettings()
+            }
+        }
+    }
+
+    private func openIOSSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
     }
 
     private func toggleStudioRecording() {
-        let impact = UIImpactFeedbackGenerator(style: .medium)
-        impact.impactOccurred()
-
         if speechService.isRecording {
-            stopAndProcessStudioRecording()
-        } else {
-            startStudioRecordingIfNeeded()
-        }
-    }
-
-    private func startStudioRecordingIfNeeded() {
-        Task {
-            let granted = await speechService.requestPermissions()
-            guard granted else {
-                speechService.errorMessage = "Please enable Microphone & Speech Recognition permissions in Settings."
-                return
-            }
-            do {
-                try speechService.startRecording(
-                    languageCode: selectedLanguageCode,
-                    whisperBoost: store.settings.whisperBoostEnabled,
-                    saveAudioFile: !store.settings.zeroDataRetention,
-                    maxDurationSeconds: 180,
-                    onAutoStop: nil
+            Task {
+                let result = await speechService.stopRecording()
+                await processCompletedDictation(
+                    rawTranscript: result.transcript,
+                    duration: result.duration,
+                    audioFileName: result.audioFileName
                 )
-            } catch {
-                speechService.errorMessage = error.localizedDescription
             }
-        }
-    }
-
-    private func stopAndProcessStudioRecording() {
-        Task {
-            let result = await speechService.stopRecording()
-            await processCompletedDictation(
-                rawTranscript: result.transcript,
-                duration: result.duration,
-                audioFileName: result.audioFileName
-            )
+        } else {
+            Task {
+                let granted = await speechService.requestPermissions()
+                refreshPermissionStatus()
+                guard granted else {
+                    speechService.errorMessage = "Tap Mic or Speech above to grant permissions in iOS Settings."
+                    return
+                }
+                do {
+                    try speechService.startRecording(
+                        languageCode: selectedLanguageCode,
+                        whisperBoost: store.settings.whisperBoostEnabled,
+                        saveAudioFile: !store.settings.zeroDataRetention,
+                        maxDurationSeconds: 180,
+                        contextualWords: contextualWords,
+                        preferOfflineOnly: store.settings.engineMode == .appleOnDevice,
+                        onAutoStop: nil
+                    )
+                } catch {
+                    speechService.errorMessage = error.localizedDescription
+                }
+            }
         }
     }
 
@@ -798,7 +924,7 @@ struct HomeView: View {
             audioFileName: audioFileName
         )
         store.recordDictation(item)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        VoxFlowHaptics.success()
     }
 
     private func retryDictation(_ item: DictationItem) {
@@ -855,7 +981,7 @@ struct HomeView: View {
             id: UUID(),
             title: title,
             body: cleaned,
-            tags: [selectedStyle.displayName],
+            tags: [selectedStyle.displayName, currentLanguageOption.shortLabel],
             isPinned: false,
             durationSeconds: speechService.elapsedSeconds,
             createdAt: now,
@@ -883,7 +1009,7 @@ struct HomeView: View {
     }
 
     private func showToast(_ message: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        VoxFlowHaptics.light()
         withAnimation(VoxFlowTheme.springAnimation) {
             toastMessage = message
         }
@@ -908,12 +1034,21 @@ struct QuickDictationSheet: View {
 
     @StateObject private var speechService = SpeechTranscriptionService()
     @State private var selectedStyle: WritingStylePreset = .natural
+    @State private var selectedLanguageCode: String = "en-US"
     @State private var cleanedResult: String = ""
     @State private var didCopy: Bool = false
 
+    private var contextualWords: [String] {
+        store.dictionary.map(\.term) + store.dictionary.flatMap(\.spokenAliases)
+    }
+
+    private var currentLanguageOption: LanguageOption {
+        LanguageOption.option(for: selectedLanguageCode)
+    }
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
                 HStack {
                     Label(selectedStyle.displayName, systemImage: selectedStyle.iconName)
                         .font(.caption.weight(.semibold))
@@ -928,22 +1063,35 @@ struct QuickDictationSheet: View {
                         Text(String(format: "%.0fs", speechService.elapsedSeconds))
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(Color.recordingCoral)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.recordingCoral.opacity(0.14)))
                     }
                 }
 
-                WisprEqualizerView(
-                    samples: speechService.waveformSamples,
-                    isRecording: speechService.isRecording,
-                    isProcessing: speechService.isProcessing,
-                    barCount: 28,
-                    maxHeight: 46
-                )
-                .padding(.horizontal, 8)
+                QuickLanguagePillBar(
+                    selectedLanguageCode: selectedLanguageCode,
+                    compact: true
+                ) { option in
+                    selectedLanguageCode = option.id
+                    var updated = store.settings
+                    updated.languageCode = option.id
+                    store.saveSettings(updated)
+                    VoxFlowHaptics.light()
+                    if speechService.isRecording {
+                        speechService.cancelRecording()
+                        startAutomatically()
+                    }
+                }
+
+                LiveWaveformView(samples: speechService.waveformSamples, isRecording: speechService.isRecording)
+                    .frame(height: 48)
+                    .padding(.horizontal, 8)
 
                 ScrollView {
                     Text(
                         cleanedResult.isEmpty
-                            ? (speechService.liveTranscript.isEmpty ? "Speak naturally…" : speechService.liveTranscript)
+                            ? (speechService.liveTranscript.isEmpty ? "Speak naturally in \(currentLanguageOption.shortLabel)…" : speechService.liveTranscript)
                             : cleanedResult
                     )
                     .font(.body)
@@ -951,40 +1099,64 @@ struct QuickDictationSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                 }
-                .frame(maxHeight: 200)
+                .frame(maxHeight: 180)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Color.surfaceCard)
                 )
 
+                if let error = speechService.errorMessage, !error.isEmpty {
+                    HStack(spacing: 8) {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.recordingCoral)
+                        Spacer()
+                        Button("Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.accentAmber)
+                    }
+                }
+
                 if !cleanedResult.isEmpty {
-                    Button {
-                        UIPasteboard.general.string = cleanedResult
-                        didCopy = true
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    } label: {
-                        Label(didCopy ? "Copied to Clipboard" : "Copy Cleaned Text", systemImage: didCopy ? "checkmark" : "doc.on.doc")
-                            .font(.headline)
+                    VStack(spacing: 6) {
+                        Button {
+                            UIPasteboard.general.string = cleanedResult
+                            didCopy = true
+                            VoxFlowHaptics.success()
+                        } label: {
+                            Label(
+                                didCopy ? "Copied · Ready to Paste in Keyboard" : "Copy Cleaned Text",
+                                systemImage: didCopy ? "checkmark.circle.fill" : "doc.on.doc"
+                            )
+                            .font(.subheadline.weight(.bold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
+                            .padding(.vertical, 13)
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(didCopy ? Color.successSage : Color.accentAmber)
                             )
                             .foregroundStyle(.white)
+                        }
+
+                        Text("Saved to VoxFlow Keyboard for 1-tap Paste Last Dictation.")
+                            .font(.caption2)
+                            .foregroundStyle(Color.inkSecondary)
                     }
                 }
 
-                WisprVoiceOrbButton(
+                VoiceStudioOrbButton(
                     isRecording: speechService.isRecording,
                     isProcessing: speechService.isProcessing,
                     audioLevel: speechService.audioLevel,
-                    size: 70,
-                    supportsHoldToTalk: false,
-                    onTapToggle: {
-                        toggleRecording()
-                    }
-                )
+                    size: 80
+                ) {
+                    toggleRecording()
+                }
+                .padding(.top, 4)
             }
             .padding(20)
             .background(Color.canvasBackground.ignoresSafeArea())
@@ -1000,6 +1172,7 @@ struct QuickDictationSheet: View {
             }
             .onAppear {
                 selectedStyle = initialStyle
+                selectedLanguageCode = initialLanguageCode
                 startAutomatically()
             }
             .onDisappear {
@@ -1014,14 +1187,23 @@ struct QuickDictationSheet: View {
     private func startAutomatically() {
         Task {
             let granted = await speechService.requestPermissions()
-            guard granted else { return }
-            try? speechService.startRecording(
-                languageCode: initialLanguageCode,
-                whisperBoost: store.settings.whisperBoostEnabled,
-                saveAudioFile: !store.settings.zeroDataRetention,
-                maxDurationSeconds: 180,
-                onAutoStop: nil
-            )
+            guard granted else {
+                speechService.errorMessage = "Enable Microphone & Speech Recognition to dictate."
+                return
+            }
+            do {
+                try speechService.startRecording(
+                    languageCode: selectedLanguageCode,
+                    whisperBoost: store.settings.whisperBoostEnabled,
+                    saveAudioFile: !store.settings.zeroDataRetention,
+                    maxDurationSeconds: 180,
+                    contextualWords: contextualWords,
+                    preferOfflineOnly: store.settings.engineMode == .appleOnDevice,
+                    onAutoStop: nil
+                )
+            } catch {
+                speechService.errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -1030,7 +1212,10 @@ struct QuickDictationSheet: View {
             Task {
                 let result = await speechService.stopRecording()
                 let trimmed = result.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
+                guard !trimmed.isEmpty else {
+                    speechService.errorMessage = "No speech detected. Tap the orb to try again."
+                    return
+                }
                 let refined = LocalTextRefiner.refine(
                     rawText: trimmed,
                     style: selectedStyle,
@@ -1038,7 +1223,7 @@ struct QuickDictationSheet: View {
                     snippets: store.snippets,
                     removeFillers: store.settings.removeFillersEnabled,
                     smartFormatting: store.settings.smartFormattingEnabled,
-                    languageCode: initialLanguageCode
+                    languageCode: selectedLanguageCode
                 )
                 let finalCleaned = await OptionalLLMRefiner.refineIfEnabled(
                     text: refined.cleanedText,
@@ -1048,22 +1233,28 @@ struct QuickDictationSheet: View {
                 cleanedResult = finalCleaned
                 UIPasteboard.general.string = finalCleaned
                 didCopy = true
-                store.recordDictation(
-                    DictationItem(
-                        rawText: trimmed,
-                        cleanedText: finalCleaned,
-                        style: selectedStyle,
-                        languageCode: initialLanguageCode,
-                        durationSeconds: result.duration,
-                        status: .completed,
-                        errorMessage: nil,
-                        audioFileName: result.audioFileName
-                    )
+
+                if let snippetID = refined.matchedSnippetID {
+                    AppGroupStore.shared.incrementSnippetUsage(id: snippetID)
+                }
+
+                let item = DictationItem(
+                    rawText: trimmed,
+                    cleanedText: finalCleaned,
+                    style: selectedStyle,
+                    languageCode: selectedLanguageCode,
+                    durationSeconds: result.duration,
+                    status: .completed,
+                    errorMessage: nil,
+                    audioFileName: result.audioFileName
                 )
+                AppGroupStore.shared.recordDictation(item)
+                VoxFlowHaptics.success()
             }
         } else {
             cleanedResult = ""
             didCopy = false
+            speechService.errorMessage = nil
             startAutomatically()
         }
     }

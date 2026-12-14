@@ -281,7 +281,7 @@ struct QuickNotesView: View {
         withAnimation(VoxFlowTheme.springAnimation) {
             store.saveNote(updated)
         }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        VoxFlowHaptics.light()
     }
 
     private func markdownExport(for note: VoiceNote) -> String {
@@ -293,7 +293,7 @@ struct QuickNotesView: View {
     }
 
     private func showToast(_ message: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        VoxFlowHaptics.light()
         withAnimation(VoxFlowTheme.springAnimation) {
             toastMessage = message
         }
@@ -321,33 +321,49 @@ private struct QuickNoteCaptureSheet: View {
     @State private var selectedTags: [String] = []
     @State private var customTagInput: String = ""
     @State private var recordedDuration: Double = 0
+    @State private var permissionDenied: Bool = false
 
     private let suggestedTags = ["Idea", "Todo", "Work", "Personal", "Follow-up", "Journal"]
+
+    private var contextualWords: [String] {
+        store.dictionary.map(\.term) + store.dictionary.flatMap(\.spokenAliases)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    // Recording Studio Strip
+                    // Recording Studio Strip with VoiceStudioOrbButton & QuickLanguagePillBar
                     VStack(spacing: 12) {
-                        HStack {
-                            Button {
+                        QuickLanguagePillBar(
+                            selectedLanguageCode: store.settings.languageCode,
+                            compact: true
+                        ) { option in
+                            var updated = store.settings
+                            updated.languageCode = option.id
+                            store.saveSettings(updated)
+                            VoxFlowHaptics.light()
+                        }
+
+                        HStack(spacing: 14) {
+                            VoiceStudioOrbButton(
+                                isRecording: speechService.isRecording,
+                                isProcessing: speechService.isProcessing,
+                                audioLevel: speechService.audioLevel,
+                                size: 70
+                            ) {
                                 toggleRecording()
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(speechService.isRecording ? Color.recordingCoral : Color.accentAmber)
-                                        .frame(width: 56, height: 56)
-                                    Image(systemName: speechService.isRecording ? "stop.fill" : "mic.fill")
-                                        .font(.title3.weight(.bold))
-                                        .foregroundStyle(.white)
-                                }
                             }
 
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(speechService.isRecording ? "Recording Voice Note…" : "Tap mic to capture your thought")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Color.inkPrimary)
+                                Text(
+                                    speechService.isRecording
+                                        ? "Recording Voice Note…"
+                                        : (speechService.isProcessing ? "Polishing your note…" : "Tap the orb to capture your thought")
+                                )
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.inkPrimary)
+
                                 LiveWaveformView(samples: speechService.waveformSamples, isRecording: speechService.isRecording)
                                     .frame(height: 30)
                             }
@@ -358,6 +374,31 @@ private struct QuickNoteCaptureSheet: View {
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        if let hint = speechService.statusHint, !hint.isEmpty {
+                            Text(hint)
+                                .font(.caption2)
+                                .foregroundStyle(Color.inkSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        if let error = speechService.errorMessage, !error.isEmpty {
+                            HStack(spacing: 8) {
+                                Label(error, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.recordingCoral)
+                                Spacer()
+                                if permissionDenied {
+                                    Button("Settings") {
+                                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                                            UIApplication.shared.open(url)
+                                        }
+                                    }
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Color.accentAmber)
+                                }
+                            }
                         }
                     }
                     .padding(14)
@@ -491,7 +532,6 @@ private struct QuickNoteCaptureSheet: View {
     }
 
     private func toggleRecording() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         if speechService.isRecording {
             Task {
                 let result = await speechService.stopRecording()
@@ -523,18 +563,33 @@ private struct QuickNoteCaptureSheet: View {
                 if noteTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     noteTitle = autoTitle(from: noteBody)
                 }
+                VoxFlowHaptics.success()
             }
         } else {
             Task {
-                let granted = await speechService.requestPermissions()
-                guard granted else { return }
-                try? speechService.startRecording(
-                    languageCode: store.settings.languageCode,
-                    whisperBoost: store.settings.whisperBoostEnabled,
-                    saveAudioFile: false,
-                    maxDurationSeconds: 180,
-                    onAutoStop: nil
-                )
+                permissionDenied = false
+                if !SpeechTranscriptionService.microphonePermissionGranted()
+                    || !SpeechTranscriptionService.speechPermissionGranted() {
+                    let granted = await speechService.requestPermissions()
+                    guard granted else {
+                        permissionDenied = true
+                        speechService.errorMessage = "Enable Microphone & Speech permissions in Settings to record voice notes."
+                        return
+                    }
+                }
+                do {
+                    try speechService.startRecording(
+                        languageCode: store.settings.languageCode,
+                        whisperBoost: store.settings.whisperBoostEnabled,
+                        saveAudioFile: false,
+                        maxDurationSeconds: 180,
+                        contextualWords: contextualWords,
+                        preferOfflineOnly: store.settings.engineMode == .appleOnDevice,
+                        onAutoStop: nil
+                    )
+                } catch {
+                    speechService.errorMessage = error.localizedDescription
+                }
             }
         }
     }
@@ -629,7 +684,7 @@ private struct VoiceNoteDetailSheet: View {
 
                     Button {
                         UIPasteboard.general.string = markdownString
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        VoxFlowHaptics.light()
                     } label: {
                         Label("Copy Markdown", systemImage: "doc.on.doc")
                     }

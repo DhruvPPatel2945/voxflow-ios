@@ -87,10 +87,8 @@ public final class AppGroupStore: ObservableObject {
     }
 
     deinit {
-        if darwinObserverRegistered {
-            let center = CFNotificationCenterGetDarwinNotifyCenter()
-            CFNotificationCenterRemoveEveryObserver(center, Unmanaged.passUnretained(self).toOpaque())
-        }
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterRemoveEveryObserver(center, Unmanaged.passUnretained(self).toOpaque())
     }
 
     // MARK: Derived Metrics

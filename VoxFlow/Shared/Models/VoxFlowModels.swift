@@ -73,11 +73,11 @@ public enum TranscriptionEngineMode: String, Codable, CaseIterable, Identifiable
     public var subtitle: String {
         switch self {
         case .appleOnDevice:
-            return "Instant zero-latency Apple Neural Engine dictation offline."
+            return "Strict offline Apple Neural Engine dictation (requires downloaded pack)."
         case .localWhisper:
-            return "High-accuracy local Whisper model hook with Apple fallback."
+            return "High-accuracy local Whisper model hook with Apple Speech fallback."
         case .hybridAuto:
-            return "Live Apple streaming with automatic local Whisper refinement."
+            return "Fastest Apple Speech streaming with smart English, Hinglish & Gujlish polish."
         }
     }
 }
@@ -126,21 +126,6 @@ public struct DictionaryEntry: Codable, Identifiable, Equatable, Sendable {
                 term: "PostgreSQL",
                 spokenAliases: ["post gres", "postgres q l", "post gray"],
                 category: "Tech"
-            ),
-            DictionaryEntry(
-                term: "WhatsApp",
-                spokenAliases: ["whats app", "what's app", "watsapp"],
-                category: "Apps"
-            ),
-            DictionaryEntry(
-                term: "Kem cho",
-                spokenAliases: ["came show", "kem chho", "cam cho"],
-                category: "Gujlish"
-            ),
-            DictionaryEntry(
-                term: "Bhai",
-                spokenAliases: ["buy", "bhaai"],
-                category: "Hinglish"
             )
         ]
     }
@@ -188,16 +173,6 @@ public struct VoiceSnippet: Codable, Identifiable, Equatable, Sendable {
                 triggerPhrase: "email sign off",
                 expansionText: "Best regards,\nSent hands-free with VoxFlow",
                 category: "Email"
-            ),
-            VoiceSnippet(
-                triggerPhrase: "aavu chu",
-                expansionText: "Bas nikli gayo chu, thodi var ma aavu chu!",
-                category: "Gujlish"
-            ),
-            VoiceSnippet(
-                triggerPhrase: "on my way",
-                expansionText: "Bas nikal raha hoon, 10 minute mein pahunchta hoon.",
-                category: "Hinglish"
             )
         ]
     }
@@ -381,7 +356,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init(
         defaultStyle: WritingStylePreset = .natural,
         languageCode: String = "en-US",
-        engineMode: TranscriptionEngineMode = .appleOnDevice,
+        engineMode: TranscriptionEngineMode = .hybridAuto,
         whisperBoostEnabled: Bool = false,
         removeFillersEnabled: Bool = true,
         smartFormattingEnabled: Bool = true,
@@ -409,7 +384,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let `default` = AppSettings()
 }
 
-// MARK: - Language Options (30+ Curated + Dynamic 100+ Locale Fallback)
+// MARK: - Language Options (Hero Modes + 40+ Curated + Dynamic 100+ Locale Fallback)
 
 public struct LanguageOption: Identifiable, Hashable, Sendable {
     public let id: String
@@ -422,71 +397,52 @@ public struct LanguageOption: Identifiable, Hashable, Sendable {
         self.flag = flag
     }
 
-    public static let gujlishCode = "gu-Latn-IN"
-    public static let hinglishCode = "hi-Latn-IN"
-
-    public var shortBadge: String {
-        switch id.lowercased() {
-        case "gu-latn-in": return "GUJLISH"
-        case "hi-latn-in": return "HINGLISH"
-        case "en-in": return "EN-IN"
-        case "en-us": return "EN-US"
-        case "en-gb": return "EN-UK"
+    /// Short compact pill label (e.g. "EN", "Hinglish", "Gujlish", "HI", "GU", or 2-letter code).
+    public var shortLabel: String {
+        let lower = id.replacingOccurrences(of: "_", with: "-").lowercased()
+        switch lower {
+        case "en-in-hinglish":
+            return "Hinglish"
+        case "en-in-gujlish":
+            return "Gujlish"
+        case "hi-in":
+            return "HI"
+        case "gu-in":
+            return "GU"
         default:
-            let primary = id.split(separator: "-").first ?? Substring(id)
-            return String(primary).uppercased()
+            if let primary = lower.split(separator: "-").first, !primary.isEmpty {
+                return primary.uppercased()
+            }
+            return lower.uppercased()
         }
     }
 
-    public var shortDisplayName: String {
-        switch id.lowercased() {
-        case "gu-latn-in": return "Gujlish"
-        case "hi-latn-in": return "Hinglish"
-        case "en-in": return "EN (IN)"
-        case "en-us": return "EN (US)"
-        case "gu-in": return "Gujarati"
-        case "hi-in": return "Hindi"
-        default: return name
+    /// Underlying `SFSpeechRecognizer` locale identifier.
+    /// Maps virtual Romanized modes (`en-IN-hinglish`, `en-IN-gujlish`) to `"en-IN"`.
+    public var speechLocaleIdentifier: String {
+        let normalized = id.replacingOccurrences(of: "_", with: "-")
+        switch normalized.lowercased() {
+        case "en-in-hinglish", "en-in-gujlish":
+            return "en-IN"
+        default:
+            return normalized
         }
     }
 
-    public static func isGujlish(_ code: String) -> Bool {
-        code.caseInsensitiveCompare(gujlishCode) == .orderedSame
-    }
-
-    public static func isHinglish(_ code: String) -> Bool {
-        code.caseInsensitiveCompare(hinglishCode) == .orderedSame
-    }
-
-    public static func isRomanizedIndic(_ code: String) -> Bool {
-        isGujlish(code) || isHinglish(code)
-    }
-
-    /// Ordered Speech Recognition locale IDs to try for a given VoxFlow language code.
-    public static func speechRecognizerLocaleCandidates(for code: String) -> [String] {
-        if isGujlish(code) {
-            return ["gu-IN", "en-IN", "en-US"]
-        }
-        if isHinglish(code) {
-            return ["hi-IN", "en-IN", "en-US"]
-        }
-        return [code, "en-IN", "en-US"]
-    }
-
-    public static let quickSelectLanguages: [LanguageOption] = [
-        LanguageOption(id: "gu-Latn-IN", name: "Gujlish (Roman Gujarati)", flag: "🇮🇳"),
-        LanguageOption(id: "hi-Latn-IN", name: "Hinglish (Roman Hindi)", flag: "🇮🇳"),
-        LanguageOption(id: "en-IN", name: "English (India)", flag: "🇮🇳"),
-        LanguageOption(id: "en-US", name: "English (US)", flag: "🇺🇸"),
-        LanguageOption(id: "gu-IN", name: "Gujarati (ગુજરાતી)", flag: "🇮🇳"),
-        LanguageOption(id: "hi-IN", name: "Hindi (हिन्दी)", flag: "🇮🇳")
+    /// The 3 hero 1-tap quick dictation modes featured across the main studio and keyboard.
+    public static let quickModes: [LanguageOption] = [
+        LanguageOption(id: "en-US", name: "English", flag: "🇺🇸"),
+        LanguageOption(id: "en-IN-hinglish", name: "Hinglish", flag: "🇮🇳"),
+        LanguageOption(id: "en-IN-gujlish", name: "Gujlish", flag: "🇮🇳")
     ]
 
     public static let curatedLanguages: [LanguageOption] = [
-        LanguageOption(id: "gu-Latn-IN", name: "Gujlish (Roman Gujarati)", flag: "🇮🇳"),
-        LanguageOption(id: "hi-Latn-IN", name: "Hinglish (Roman Hindi)", flag: "🇮🇳"),
-        LanguageOption(id: "en-IN", name: "English (India)", flag: "🇮🇳"),
         LanguageOption(id: "en-US", name: "English (US)", flag: "🇺🇸"),
+        LanguageOption(id: "en-IN-hinglish", name: "Hinglish", flag: "🇮🇳"),
+        LanguageOption(id: "en-IN-gujlish", name: "Gujlish", flag: "🇮🇳"),
+        LanguageOption(id: "en-IN", name: "English (India)", flag: "🇮🇳"),
+        LanguageOption(id: "hi-IN", name: "Hindi", flag: "🇮🇳"),
+        LanguageOption(id: "gu-IN", name: "Gujarati", flag: "🇮🇳"),
         LanguageOption(id: "en-GB", name: "English (UK)", flag: "🇬🇧"),
         LanguageOption(id: "en-AU", name: "English (Australia)", flag: "🇦🇺"),
         LanguageOption(id: "en-CA", name: "English (Canada)", flag: "🇨🇦"),
@@ -510,8 +466,6 @@ public struct LanguageOption: Identifiable, Hashable, Sendable {
         LanguageOption(id: "uk-UA", name: "Ukrainian", flag: "🇺🇦"),
         LanguageOption(id: "ar-SA", name: "Arabic (Saudi Arabia)", flag: "🇸🇦"),
         LanguageOption(id: "he-IL", name: "Hebrew", flag: "🇮🇱"),
-        LanguageOption(id: "hi-IN", name: "Hindi", flag: "🇮🇳"),
-        LanguageOption(id: "gu-IN", name: "Gujarati", flag: "🇮🇳"),
         LanguageOption(id: "ta-IN", name: "Tamil", flag: "🇮🇳"),
         LanguageOption(id: "ja-JP", name: "Japanese", flag: "🇯🇵"),
         LanguageOption(id: "ko-KR", name: "Korean", flag: "🇰🇷"),
@@ -528,7 +482,7 @@ public struct LanguageOption: Identifiable, Hashable, Sendable {
         LanguageOption(id: "hu-HU", name: "Hungarian", flag: "🇭🇺")
     ]
 
-    /// Combines the 40+ curated languages with any additional locales supported by Speech / Foundation.
+    /// Combines the curated languages (including Hinglish & Gujlish) with any additional locales supported by Speech / Foundation.
     public static let supportedLanguages: [LanguageOption] = {
         var seen = Set<String>()
         var result: [LanguageOption] = []
@@ -558,11 +512,14 @@ public struct LanguageOption: Identifiable, Hashable, Sendable {
         return result
     }()
 
-    /// Resolves any locale code (including 100+ system locales) into a displayable `LanguageOption`.
+    /// Resolves any locale code (including Hinglish, Gujlish, and 100+ system locales) into a displayable `LanguageOption`.
     public static func option(for code: String) -> LanguageOption {
         let normalized = code.replacingOccurrences(of: "_", with: "-")
         if let exact = supportedLanguages.first(where: { $0.id.caseInsensitiveCompare(normalized) == .orderedSame }) {
             return exact
+        }
+        if let quick = quickModes.first(where: { $0.id.caseInsensitiveCompare(normalized) == .orderedSame }) {
+            return quick
         }
         let locale = Locale(identifier: normalized)
         let displayName = Locale.current.localizedString(forIdentifier: normalized)

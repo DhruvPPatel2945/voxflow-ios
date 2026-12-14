@@ -93,7 +93,7 @@ struct MeetingsView: View {
     private var actionHeader: some View {
         HStack(spacing: 12) {
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                VoxFlowHaptics.medium()
                 navState.showMeetingRecorderSheet = true
             } label: {
                 HStack(spacing: 8) {
@@ -112,7 +112,7 @@ struct MeetingsView: View {
             }
 
             Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                VoxFlowHaptics.light()
                 showAskMeetingsSheet = true
             } label: {
                 HStack(spacing: 8) {
@@ -230,8 +230,13 @@ private struct ActiveMeetingRecorderSheet: View {
     @State private var consumedTranscriptLength: Int = 0
     @State private var currentSpeaker: String = "Speaker 1"
     @State private var isSummarizing: Bool = false
+    @State private var permissionDenied: Bool = false
 
     private let speakerOptions = ["Speaker 1", "Speaker 2", "Me", "Guest"]
+
+    private var contextualWords: [String] {
+        store.dictionary.map(\.term) + store.dictionary.flatMap(\.spokenAliases)
+    }
 
     private var liveUncommittedText: String {
         let full = speechService.liveTranscript
@@ -266,6 +271,14 @@ private struct ActiveMeetingRecorderSheet: View {
                         }
 
                         Spacer()
+
+                        let currentLang = LanguageOption.option(for: store.settings.languageCode)
+                        Text("\(currentLang.flag) \(currentLang.shortLabel)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.inkPrimary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.surfaceElevated))
 
                         Text(formatTimer(speechService.elapsedSeconds))
                             .font(.title2.weight(.bold).monospacedDigit())
@@ -349,9 +362,35 @@ private struct ActiveMeetingRecorderSheet: View {
                 }
 
                 if let error = speechService.errorMessage, !error.isEmpty {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(Color.recordingCoral)
+                    HStack(spacing: 10) {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.recordingCoral)
+                        Spacer()
+                        if permissionDenied {
+                            Button("Grant") {
+                                startMeetingRecording()
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(Color.accentAmber))
+
+                            Button("Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.inkPrimary)
+                        }
+                    }
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.recordingCoral.opacity(0.10))
+                    )
                 }
 
                 // Bottom Controls
@@ -459,10 +498,15 @@ private struct ActiveMeetingRecorderSheet: View {
 
     private func startMeetingRecording() {
         Task {
-            let granted = await speechService.requestPermissions()
-            guard granted else {
-                speechService.errorMessage = "Microphone and Speech Recognition permissions are required to record meetings."
-                return
+            permissionDenied = false
+            if !SpeechTranscriptionService.microphonePermissionGranted()
+                || !SpeechTranscriptionService.speechPermissionGranted() {
+                let granted = await speechService.requestPermissions()
+                guard granted else {
+                    permissionDenied = true
+                    speechService.errorMessage = "Microphone and Speech Recognition permissions are required to record meetings."
+                    return
+                }
             }
             do {
                 AppGroupStore.shared.setNotetakerRecording(true)
@@ -471,6 +515,8 @@ private struct ActiveMeetingRecorderSheet: View {
                     whisperBoost: store.settings.whisperBoostEnabled,
                     saveAudioFile: !store.settings.zeroDataRetention,
                     maxDurationSeconds: nil,
+                    contextualWords: contextualWords,
+                    preferOfflineOnly: store.settings.engineMode == .appleOnDevice,
                     onAutoStop: nil
                 )
             } catch {
@@ -480,14 +526,28 @@ private struct ActiveMeetingRecorderSheet: View {
         }
     }
 
+    private func refineSegmentText(_ raw: String) -> String {
+        let refined = LocalTextRefiner.refine(
+            rawText: raw,
+            style: .natural,
+            dictionary: store.dictionary,
+            snippets: [],
+            removeFillers: store.settings.removeFillersEnabled,
+            smartFormatting: store.settings.smartFormattingEnabled,
+            languageCode: store.settings.languageCode
+        )
+        return refined.cleanedText.isEmpty ? raw : refined.cleanedText
+    }
+
     private func commitLiveSegment(bookmarked: Bool) {
         let pending = liveUncommittedText
         guard !pending.isEmpty else { return }
+        let cleaned = refineSegmentText(pending)
         let segment = MeetingSegment(
             id: UUID(),
             timestampSeconds: speechService.elapsedSeconds,
             speakerLabel: currentSpeaker,
-            text: pending,
+            text: cleaned,
             isBookmarked: bookmarked
         )
         segments.append(segment)
@@ -495,7 +555,7 @@ private struct ActiveMeetingRecorderSheet: View {
     }
 
     private func bookmarkCurrentMoment() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        VoxFlowHaptics.medium()
         if !liveUncommittedText.isEmpty {
             commitLiveSegment(bookmarked: true)
         } else if !segments.isEmpty {
@@ -529,7 +589,7 @@ private struct ActiveMeetingRecorderSheet: View {
                             id: UUID(),
                             timestampSeconds: result.duration,
                             speakerLabel: currentSpeaker,
-                            text: tail,
+                            text: refineSegmentText(tail),
                             isBookmarked: false
                         )
                     )
@@ -542,7 +602,7 @@ private struct ActiveMeetingRecorderSheet: View {
                             id: UUID(),
                             timestampSeconds: 0,
                             speakerLabel: currentSpeaker,
-                            text: fallback,
+                            text: refineSegmentText(fallback),
                             isBookmarked: false
                         )
                     )
@@ -566,7 +626,7 @@ private struct ActiveMeetingRecorderSheet: View {
                 audioFileName: result.audioFileName
             )
 
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            VoxFlowHaptics.success()
             onFinish(record)
             isSummarizing = false
             dismiss()
@@ -777,7 +837,7 @@ struct MeetingDetailView: View {
                         Button {
                             item.isCompleted.toggle()
                             store.saveMeeting(meeting)
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            VoxFlowHaptics.light()
                         } label: {
                             HStack(alignment: .top, spacing: 12) {
                                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
@@ -901,7 +961,7 @@ struct MeetingDetailView: View {
         guard let index = meeting.segments.firstIndex(where: { $0.id == segmentID }) else { return }
         meeting.segments[index].isBookmarked.toggle()
         store.saveMeeting(meeting)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        VoxFlowHaptics.light()
     }
 
     private func formatTimestamp(_ seconds: Double) -> String {

@@ -3,6 +3,7 @@ import UIKit
 
 struct OnboardingView: View {
     @EnvironmentObject private var store: AppGroupStore
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var currentStep: Int = 0
     @State private var micGranted: Bool = false
@@ -12,6 +13,17 @@ struct OnboardingView: View {
     @FocusState private var isPracticeFocused: Bool
 
     private let totalSteps = 4
+
+    private var localizedPracticePlaceholder: String {
+        switch store.settings.languageCode {
+        case "en-IN-hinglish":
+            return "Try saying: \"Yaar kal office mein milte hain actually 4 baje, meeting ke liye slides ready kar lena.\""
+        case "en-IN-gujlish":
+            return "Try saying: \"Um bhai kem cho, aaje meeting 5 vage nahi 6 vage rakhiye.\""
+        default:
+            return "Try saying: \"Um, hey Sarah, actually let's move the design review to Thursday at 3 PM, first send the slides, second confirm the room.\""
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -35,6 +47,11 @@ struct OnboardingView: View {
         }
         .onAppear {
             refreshPermissionStatus()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                refreshPermissionStatus()
+            }
         }
     }
 
@@ -64,11 +81,11 @@ struct OnboardingView: View {
         .padding(.bottom, 8)
     }
 
-    // MARK: - Step 1: Welcome
+    // MARK: - Step 1: Welcome + Starting Language Mode
 
     private var welcomeStep: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -83,70 +100,49 @@ struct OnboardingView: View {
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(Color.inkPrimary)
 
-                    Text("Speak naturally anywhere on iPhone. VoxFlow turns messy speech into clean, structured writing—100% free and on-device.")
+                    Text("Speak naturally in English, Hinglish, or Gujlish anywhere on iPhone. VoxFlow turns messy speech into clean, polished writing—100% free.")
                         .font(.body)
                         .foregroundStyle(Color.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                // Preferred Starting Mode Picker
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("VOICE LANGUAGE")
-                        .font(.caption.weight(.bold))
-                        .tracking(1.1)
+                    Text("CHOOSE YOUR STARTING MODE")
+                        .font(.caption2.weight(.bold))
+                        .tracking(1.0)
                         .foregroundStyle(Color.accentAmber)
 
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach(LanguageOption.quickSelectLanguages.prefix(4)) { lang in
-                            let isSelected = store.settings.languageCode.caseInsensitiveCompare(lang.id) == .orderedSame
-                            Button {
-                                var updated = store.settings
-                                updated.languageCode = lang.id
-                                store.saveSettings(updated)
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Text(lang.flag)
-                                    Text(lang.shortDisplayName)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(1)
-                                    Spacer(minLength: 0)
-                                    if isSelected {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(Color.accentAmber)
-                                    }
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(Color.surfaceCard)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .stroke(isSelected ? Color.accentAmber : Color.surfaceElevated, lineWidth: 1.5)
-                                        )
-                                )
-                                .foregroundStyle(Color.inkPrimary)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                    QuickLanguagePillBar(
+                        selectedLanguageCode: store.settings.languageCode,
+                        compact: false
+                    ) { option in
+                        var updated = store.settings
+                        updated.languageCode = option.id
+                        store.saveSettings(updated)
+                        VoxFlowHaptics.light()
                     }
+
+                    Text("You can switch between English, Hinglish, Gujlish, and 40+ languages in 1 tap anytime.")
+                        .font(.caption)
+                        .foregroundStyle(Color.inkSecondary)
                 }
+                .padding(14)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.surfaceCard)
+                )
 
                 VStack(spacing: 12) {
                     featureCard(
                         icon: "keyboard.badge.ellipsis",
-                        title: "Wispr-Style Voice Keyboard",
-                        subtitle: "Tap or hold the orb in Messages, WhatsApp, Slack, Mail, Notes, and every iOS app."
-                    )
-                    featureCard(
-                        icon: "globe.asia.australia.fill",
-                        title: "Gujlish, Hinglish & English",
-                        subtitle: "Speak Gujarati or Hindi mixed with English and get clean Romanized text automatically."
+                        title: "System-Wide Voice Keyboard",
+                        subtitle: "Dictate directly into Messages, WhatsApp, Slack, Mail, and every iOS app."
                     )
                     featureCard(
                         icon: "sparkles",
-                        title: "Auto-Cleaned & Formatted",
-                        subtitle: "Removes filler words, fixes mid-sentence corrections, and matches your writing style."
+                        title: "Auto-Cleaned & Multilingual",
+                        subtitle: "Removes fillers, resolves mid-sentence corrections, and polishes English, Hinglish, and Gujlish."
                     )
                     featureCard(
                         icon: "person.2.wave.2.fill",
@@ -156,7 +152,7 @@ struct OnboardingView: View {
                     featureCard(
                         icon: "lock.shield.fill",
                         title: "100% Free & Private",
-                        subtitle: "No subscriptions, no paywalls, and no cloud audio uploads required."
+                        subtitle: "No subscriptions, no paywalls, and no account required."
                     )
                 }
             }
@@ -180,7 +176,7 @@ struct OnboardingView: View {
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundStyle(Color.inkPrimary)
 
-                    Text("VoxFlow needs Microphone and On-Device Speech Recognition permissions to hear your voice and transcribe privately.")
+                    Text("VoxFlow needs both Microphone and Speech Recognition permissions so speech detection works with zero errors.")
                         .font(.body)
                         .foregroundStyle(Color.inkSecondary)
                 }
@@ -189,27 +185,23 @@ struct OnboardingView: View {
                     permissionRow(
                         icon: "mic.fill",
                         title: "Microphone Access",
-                        subtitle: "Captures your voice for dictation, notes, and meetings.",
+                        subtitle: micGranted ? "Verified and ready for dictation." : "Captures your voice for dictation, notes, and meetings.",
                         granted: micGranted
-                    )
+                    ) {
+                        if !micGranted { requestAllPermissions() }
+                    }
                     permissionRow(
                         icon: "waveform.and.mic",
                         title: "Speech Recognition",
-                        subtitle: "Converts audio into text using Apple's on-device engine.",
+                        subtitle: speechGranted ? "Verified and ready for English, Hinglish & Gujlish." : "Converts spoken words into clean text accurately.",
                         granted: speechGranted
-                    )
+                    ) {
+                        if !speechGranted { requestAllPermissions() }
+                    }
                 }
 
                 Button {
-                    Task {
-                        isRequestingPermissions = true
-                        let service = SpeechTranscriptionService()
-                        _ = await service.requestPermissions()
-                        refreshPermissionStatus()
-                        isRequestingPermissions = false
-                        let generator = UINotificationFeedbackGenerator()
-                        generator.notificationOccurred(micGranted && speechGranted ? .success : .warning)
-                    }
+                    requestAllPermissions()
                 } label: {
                     HStack(spacing: 10) {
                         if isRequestingPermissions {
@@ -218,7 +210,7 @@ struct OnboardingView: View {
                         } else {
                             Image(systemName: (micGranted && speechGranted) ? "checkmark.seal.fill" : "mic.badge.plus")
                         }
-                        Text((micGranted && speechGranted) ? "Permissions Granted" : "Grant Microphone & Speech Access")
+                        Text((micGranted && speechGranted) ? "Both Permissions Verified" : "Grant Microphone & Speech Access")
                             .fontWeight(.semibold)
                     }
                     .frame(maxWidth: .infinity)
@@ -337,6 +329,16 @@ struct OnboardingView: View {
                         .foregroundStyle(Color.inkSecondary)
                 }
 
+                QuickLanguagePillBar(
+                    selectedLanguageCode: store.settings.languageCode,
+                    compact: true
+                ) { option in
+                    var updated = store.settings
+                    updated.languageCode = option.id
+                    store.saveSettings(updated)
+                    VoxFlowHaptics.light()
+                }
+
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Label("Practice Sandbox", systemImage: "pencil.and.outline")
@@ -367,7 +369,7 @@ struct OnboardingView: View {
                             .foregroundStyle(Color.inkPrimary)
 
                         if practiceText.isEmpty {
-                            Text("Try saying in Gujlish, Hinglish, or English: \"Kem cho bhai, aaje 5 vagye na wait 6 vagye meeting che, navi line, bullet send slides\"")
+                            Text(localizedPracticePlaceholder)
                                 .font(.body)
                                 .foregroundStyle(Color.inkSecondary.opacity(0.65))
                                 .padding(.top, 8)
@@ -417,8 +419,7 @@ struct OnboardingView: View {
             }
 
             Button {
-                let impact = UIImpactFeedbackGenerator(style: .medium)
-                impact.impactOccurred()
+                VoxFlowHaptics.medium()
                 if currentStep < totalSteps - 1 {
                     withAnimation(VoxFlowTheme.springAnimation) {
                         currentStep += 1
@@ -474,37 +475,51 @@ struct OnboardingView: View {
         )
     }
 
-    private func permissionRow(icon: String, title: String, subtitle: String, granted: Bool) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(granted ? Color.successSage : Color.accentAmber)
-                .frame(width: 40, height: 40)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill((granted ? Color.successSage : Color.accentAmber).opacity(0.14))
-                )
+    private func permissionRow(
+        icon: String,
+        title: String,
+        subtitle: String,
+        granted: Bool,
+        onTap: @escaping () -> Void
+    ) -> some View {
+        Button(action: onTap) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title3)
+                    .foregroundStyle(granted ? Color.successSage : Color.accentAmber)
+                    .frame(width: 40, height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill((granted ? Color.successSage : Color.accentAmber).opacity(0.14))
+                    )
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.inkPrimary)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSecondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.inkPrimary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Color.inkSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer()
+
+                Image(systemName: granted ? "checkmark.circle.fill" : "circle.dashed")
+                    .font(.title3)
+                    .foregroundStyle(granted ? Color.successSage : Color.inkSecondary)
             }
-
-            Spacer()
-
-            Image(systemName: granted ? "checkmark.circle.fill" : "circle.dashed")
-                .font(.title3)
-                .foregroundStyle(granted ? Color.successSage : Color.inkSecondary)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.surfaceCard)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(granted ? Color.successSage.opacity(0.35) : Color.clear, lineWidth: 1.2)
+                    )
+            )
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.surfaceCard)
-        )
+        .buttonStyle(.plain)
     }
 
     private func setupNumberedRow(number: Int, text: LocalizedStringKey) -> some View {
@@ -519,6 +534,21 @@ struct OnboardingView: View {
                 .font(.subheadline)
                 .foregroundStyle(Color.inkPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func requestAllPermissions() {
+        Task {
+            isRequestingPermissions = true
+            let service = SpeechTranscriptionService()
+            _ = await service.requestPermissions()
+            refreshPermissionStatus()
+            isRequestingPermissions = false
+            if micGranted && speechGranted {
+                VoxFlowHaptics.success()
+            } else {
+                VoxFlowHaptics.warning()
+            }
         }
     }
 

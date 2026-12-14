@@ -10,39 +10,16 @@ public struct LocalTextRefiner: Sendable {
         dictionary: [DictionaryEntry],
         snippets: [VoiceSnippet],
         removeFillers: Bool,
-        smartFormatting: Bool
-    ) -> (cleanedText: String, matchedSnippetID: UUID?) {
-        refine(
-            rawText: rawText,
-            style: style,
-            dictionary: dictionary,
-            snippets: snippets,
-            removeFillers: removeFillers,
-            smartFormatting: smartFormatting,
-            languageCode: "en-US"
-        )
-    }
-
-    public static func refine(
-        rawText: String,
-        style: WritingStylePreset,
-        dictionary: [DictionaryEntry],
-        snippets: [VoiceSnippet],
-        removeFillers: Bool,
         smartFormatting: Bool,
-        languageCode: String
+        languageCode: String = "en-US"
     ) -> (cleanedText: String, matchedSnippetID: UUID?) {
-        var workingText = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !workingText.isEmpty else {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
             return ("", nil)
         }
 
-        if LanguageOption.isRomanizedIndic(languageCode) {
-            workingText = IndicRomanizer.romanize(workingText, languageCode: languageCode)
-        }
-
         // 1. Voice Snippet trigger matching (exact or phrase-contained)
-        if let snippetMatch = matchSnippet(in: workingText, snippets: snippets) {
+        if let snippetMatch = matchSnippet(in: trimmed, snippets: snippets) {
             if snippetMatch.wasFullReplacement {
                 return (snippetMatch.text, snippetMatch.snippetID)
             }
@@ -59,7 +36,7 @@ public struct LocalTextRefiner: Sendable {
 
         // 2. Full local refinement pipeline
         let cleaned = applyCorePipeline(
-            workingText,
+            trimmed,
             style: style,
             dictionary: dictionary,
             removeFillers: removeFillers,
@@ -81,34 +58,137 @@ public struct LocalTextRefiner: Sendable {
     ) -> String {
         var text = normalizeWhitespace(input)
 
-        // Step A: Mid-sentence self-corrections ("at 5 actually 6pm", "to John no wait Sarah", "scratch that")
-        text = resolveSelfCorrections(text)
-
-        // Step B: Filler word removal
-        if removeFillers {
-            text = stripFillerWords(text)
+        // Step 0: Transliterate stray Devanagari/Gujarati script to Romanized Latin for Hinglish/Gujlish
+        if isRomanizedIndicMode(languageCode) {
+            text = transliterateIndicScriptsToLatin(text)
+            text = polishIndicASRSpelling(text)
+        } else if isIndianEnglishMode(languageCode) {
+            text = polishIndicASRSpelling(text)
         }
 
-        // Step C: Smart formatting (lists, paragraphs, capitalization, punctuation)
+        // Step A: Multilingual mid-sentence self-corrections (English + Hinglish + Gujlish)
+        text = resolveSelfCorrections(text)
+
+        // Step B: Multilingual filler word removal (English + Hinglish + Gujlish)
+        if removeFillers {
+            text = stripFillerWords(text, languageCode: languageCode)
+        }
+
+        // Step C: Smart formatting (commands, lists, sentence boundaries, question detection, capitalization, paragraphs)
         if smartFormatting {
             text = applySpokenFormattingCommands(text)
             text = formatSpokenLists(text)
+            text = insertSmartSentenceBoundaries(text)
             text = cleanPunctuationAndSpacing(text)
-            text = fixSentenceCapitalizationAndPronouns(text)
+            text = fixSentenceCapitalizationAndPronouns(text, languageCode: languageCode)
             text = insertAutoParagraphBreaks(text)
         } else {
             text = cleanPunctuationAndSpacing(text)
         }
 
-        // Step D: Personal dictionary & custom keywords (case-sensitive target over aliases)
+        // Step D: Personal dictionary replacements (case-sensitive target over aliases)
         if !dictionary.isEmpty {
-            text = applyPersonalDictionary(text, entries: dictionary, languageCode: languageCode)
+            text = applyPersonalDictionary(text, entries: dictionary)
         }
 
         // Step E: WritingStylePreset tone adaptation
-        text = applyStylePreset(text, style: style)
+        text = applyStylePreset(text, style: style, languageCode: languageCode)
 
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - Language Mode Helpers
+
+    private static func isRomanizedIndicMode(_ languageCode: String) -> Bool {
+        let lower = languageCode.replacingOccurrences(of: "_", with: "-").lowercased()
+        return lower == "en-in-hinglish"
+            || lower == "en-in-gujlish"
+            || lower.contains("hinglish")
+            || lower.contains("gujlish")
+    }
+
+    private static func isIndianEnglishMode(_ languageCode: String) -> Bool {
+        let lower = languageCode.replacingOccurrences(of: "_", with: "-").lowercased()
+        return lower == "en-in" || lower == "hi-in" || lower == "gu-in"
+    }
+
+    // MARK: - 0. Script Normalization & Hinglish/Gujlish ASR Spelling Polish
+
+    private static func transliterateIndicScriptsToLatin(_ input: String) -> String {
+        let hasIndicScalar = input.unicodeScalars.contains { scalar in
+            (scalar.value >= 0x0900 && scalar.value <= 0x097F) // Devanagari
+                || (scalar.value >= 0x0A80 && scalar.value <= 0x0AFF) // Gujarati
+        }
+        guard hasIndicScalar else { return input }
+
+        let mutable = NSMutableString(string: input) as CFMutableString
+        CFStringTransform(mutable, nil, kCFStringTransformToLatin, false)
+        CFStringTransform(mutable, nil, kCFStringTransformStripDiacritics, false)
+        return normalizeWhitespace(mutable as String)
+    }
+
+    private static func polishIndicASRSpelling(_ input: String) -> String {
+        var text = input
+
+        // Ordered longest/most-specific first to avoid partial collisions
+        let replacements: [(pattern: String, replacement: String)] = [
+            // Gujlish ASR phonetic garbles
+            ("(?i)\\bsue\\s+curry\\s+chair\\b", "su kare che"),
+            ("(?i)\\bsu\\s+karay\\s+che\\b", "su kare che"),
+            ("(?i)\\bsu\\s+kare\\s+chhe\\b", "su kare che"),
+            ("(?i)\\bshu\\s+kare\\s+chhe\\b", "shu kare che"),
+            ("(?i)\\bcame\\s+show\\b", "kem cho"),
+            ("(?i)\\bcam\\s+cho\\b", "kem cho"),
+            ("(?i)\\bchem\\s+cho\\b", "kem cho"),
+            ("(?i)\\bkem\\s+choo\\b", "kem cho"),
+            ("(?i)\\bmaja\\s+ma\\b", "majama"),
+            ("(?i)\\bmazaa?\\s+ma\\b", "majama"),
+            ("(?i)\\baavi\\s+ja\\s+je\\b", "aavi jaje"),
+            ("(?i)\\bavi\\s+jaje\\b", "aavi jaje"),
+            ("(?i)\\baavi\\s+jaaje\\b", "aavi jaje"),
+            ("(?i)\\bmukli\\s+de\\s+je\\b", "mukli deje"),
+            ("(?i)\\bmokli\\s+de\\s+je\\b", "mukli deje"),
+            ("(?i)\\bmukli\\s+day\\b", "mukli de"),
+            ("(?i)\\bbara\\s+bar\\b", "barabar"),
+            ("(?i)\\bbaro\\s+bar\\b", "barabar"),
+            ("(?i)\\bkevi\\s+reete\\b", "kevi rite"),
+            ("(?i)\\bsaaru\\s+chhe\\b", "saru che"),
+            ("(?i)\\bsaru\\s+chhe\\b", "saru che"),
+            ("(?i)\\bkhabar\\s+nthi\\b", "khabar nathi"),
+            ("(?i)\\bkoi\\s+vandho\\s+nai\\b", "koi vandho nahi"),
+            ("(?i)\\baa\\s+je\\b", "aaje"),
+            ("(?i)\\bkaa\\s+le\\b", "kaale"),
+            // Hinglish ASR phonetic garbles
+            ("(?i)\\bthick\\s+hai\\b", "theek hai"),
+            ("(?i)\\bteek\\s+hai\\b", "theek hai"),
+            ("(?i)\\bthik\\s+hai\\b", "theek hai"),
+            ("(?i)\\btheek\\s+he\\b", "theek hai"),
+            ("(?i)\\bkya\\s+hal\\s+hai\\b", "kya haal hai"),
+            ("(?i)\\bkya\\s+haal\\s+he\\b", "kya haal hai"),
+            ("(?i)\\bkia\\s+haal\\s+hai\\b", "kya haal hai"),
+            ("(?i)\\bbahut\\s+acha\\b", "bahut accha"),
+            ("(?i)\\bbohot\\s+acha\\b", "bahut accha"),
+            ("(?i)\\bbohot\\s+accha\\b", "bahut accha"),
+            ("(?i)\\bchallo\\b", "chalo"),
+            ("(?i)\\bbhej\\s+de\\s+na\\b", "bhej dena"),
+            ("(?i)\\bbhej\\s+day\\s+na\\b", "bhej dena"),
+            ("(?i)\\bkar\\s+de\\s+na\\b", "kar dena"),
+            ("(?i)\\bkar\\s+day\\s+na\\b", "kar dena"),
+            ("(?i)\\bsamajh\\s+gya\\b", "samajh gaya"),
+            ("(?i)\\bsamaj\\s+gaya\\b", "samajh gaya"),
+            ("(?i)\\bkal\\s+milte\\s+hai\\b", "kal milte hain"),
+            ("(?i)\\bkal\\s+milte\\s+he\\b", "kal milte hain"),
+            ("(?i)\\bkya\\s+kar\\s+rhe\\s+ho\\b", "kya kar rahe ho"),
+            ("(?i)\\bkoi\\s+bat\\s+nahi\\b", "koi baat nahi"),
+            ("(?i)\\bho\\s+gya\\b", "ho gaya"),
+            ("(?i)\\babhi\\s+ata\\s+hu\\b", "abhi aata hoon")
+        ]
+
+        for item in replacements {
+            text = replaceRegex(item.pattern, in: text, with: item.replacement)
+        }
+
+        return text
     }
 
     // MARK: - 1. Voice Snippet Matching
@@ -165,31 +245,32 @@ public struct LocalTextRefiner: Sendable {
             .joined(separator: " ")
     }
 
-    // MARK: - 2. Mid-Sentence Self-Correction Resolution
+    // MARK: - 2. Multilingual Mid-Sentence Self-Correction Resolution
 
     private static func resolveSelfCorrections(_ input: String) -> String {
         var text = input
 
         // Cancel phrases: "scratch that", "never mind", "nevermind", "forget that"
-        // Drops the immediately preceding clause back to the previous sentence delimiter.
         let cancelPattern = "(?i)(?:^|(?<=[.!?]\\s))[^.!?]*?\\b(?:scratch that|never\\s?mind|forget that|disregard that)\\b[,.!?\\s]*"
         text = replaceRegex(cancelPattern, in: text, with: "")
 
-        // Correction pivot patterns:
-        // Case 1: Time / number correction: "at 5 actually 6pm", "buy 3 no wait 5", "5 baje nahi 6 baje"
-        let numericPivotPattern = "(?i)\\b\\d{1,4}(?::\\d{2})?(?:\\s?(?:am|pm|a\\.m\\.|p\\.m\\.|%|dollars|bucks|minutes|hours|days|baje|vagye))?\\b\\s*,?\\s*\\b(?:actually|no wait|wait no|make that|sorry|i mean|rather|correction|nahi wait|nahi matlab|na wait)\\b\\s*,?\\s*(?=\\d)"
+        let pivots = "actually|no wait|wait no|make that|sorry|i mean|rather|correction|nahi wait|nahi actually|nahi nahi|sorry nahi|etle nahi|na na"
+
+        // Case 1: Time / number correction: "at 5 actually 6pm", "5 baje nahi 6 baje", "buy 3 no wait 5"
+        let numericPivotPattern = "(?i)\\b\\d{1,4}(?::\\d{2})?(?:\\s?(?:am|pm|a\\.m\\.|p\\.m\\.|%|dollars|bucks|rupees|rs|minutes|hours|days|baje|vage))?\\b\\s*,?\\s*\\b(?:\(pivots)|nahi)\\b\\s*,?\\s*(?=\\d)"
         text = replaceRegex(numericPivotPattern, in: text, with: "")
 
-        // Case 2: Day / Month correction: "on Tuesday no wait Wednesday"
-        let daysAndMonths = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|tonight|aaje|kale|aaj|kal|january|february|march|april|may|june|july|august|september|october|november|december"
-        let calendarPivotPattern = "(?i)\\b(?:\(daysAndMonths))\\b\\s*,?\\s*\\b(?:actually|no wait|wait no|make that|sorry|i mean|rather|correction|nahi wait|na wait)\\b\\s*,?\\s*(?=\\b(?:\(daysAndMonths))\\b)"
+        // Case 2: Day / Month / Indic temporal correction: "on Tuesday no wait Wednesday", "aaje nahi kaale"
+        let daysAndMonths = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|tonight|january|february|march|april|may|june|july|august|september|october|november|december|aaj|kal|parso|aaje|kaale"
+        let calendarPivotPattern = "(?i)\\b(?:\(daysAndMonths))\\b\\s*,?\\s*\\b(?:\(pivots)|nahi)\\b\\s*,?\\s*(?=\\b(?:\(daysAndMonths))\\b)"
         text = replaceRegex(calendarPivotPattern, in: text, with: "")
 
-        // Case 3: Name / Proper noun / Single-word correction: "send it to John no wait Sarah", "meet Alex actually Jordan"
-        let wordPivotPattern = "(?i)\\b[A-Za-z][A-Za-z0-9'-]*\\b\\s*,?\\s*\\b(?:no wait|wait no|actually no|make that|sorry no|correction|nahi wait|na wait)\\b\\s*,?\\s*(?=[A-Za-z0-9])"
+        // Case 3: Name / Proper noun / Single-word correction: "send it to John no wait Sarah", "Rahul nahi nahi Rohit"
+        let strongWordPivots = "no wait|wait no|actually no|make that|sorry no|correction|nahi wait|nahi actually|nahi nahi|sorry nahi|etle nahi|na na"
+        let wordPivotPattern = "(?i)\\b[A-Za-z][A-Za-z0-9'-]*\\b\\s*,?\\s*\\b(?:\(strongWordPivots))\\b\\s*,?\\s*(?=[A-Za-z0-9])"
         text = replaceRegex(wordPivotPattern, in: text, with: "")
 
-        // Case 4: "X actually Y" where X is a single token before "actually" and followed by a single replacement token or short phrase
+        // Case 4: "X actually Y" after common prepositions/verbs
         let actuallyPivotPattern = "(?i)(?<=\\b(?:to|at|for|with|on|in|from|call|email|text|message|meet|buy|order|pick|choose|use)\\s)[A-Za-z0-9:.'-]+\\s*,?\\s*\\bactually\\b\\s*,?\\s*(?=[A-Za-z0-9])"
         text = replaceRegex(actuallyPivotPattern, in: text, with: "")
 
@@ -200,21 +281,19 @@ public struct LocalTextRefiner: Sendable {
         return normalizeWhitespace(text)
     }
 
-    // MARK: - 3. Filler Word Removal
+    // MARK: - 3. Multilingual Filler Word Removal
 
-    private static func stripFillerWords(_ input: String) -> String {
+    private static func stripFillerWords(_ input: String, languageCode: String) -> String {
         var text = input
 
         // Pure vocal fillers (always safe to remove as standalone words)
-        text = replaceRegex("(?i)\\b(?:um+|uh+|erm+|hmm+|hm+|ah+|er|aa+m+)\\b[,.]?", in: text, with: "")
+        text = replaceRegex("(?i)\\b(?:um+|uh+|erm+|hmm+|hm+|ah+|er)\\b[,.]?", in: text, with: "")
 
-        // Multi-word conversational fillers (English + Hinglish/Gujlish hesitation cues)
-        let phraseFillers = [
+        // Multi-word English conversational fillers
+        var phraseFillers = [
             "(?i)(?:^|,\\s*)\\byou know\\b,?\\s*",
             "(?i)\\byou know what i mean\\b,?",
             "(?i)(?:^|,\\s*)\\bi mean\\b,?\\s*",
-            "(?i)(?:^|,\\s*)\\bmatlab ki\\b,?\\s*",
-            "(?i)(?:^|,\\s*)\\btoh matlab\\b,?\\s*",
             "(?i)\\bsort of\\b",
             "(?i)\\bkind of\\b(?!\\s+(?:music|food|thing|person|movie|book|work|problem|question))",
             "(?i)(?:^|,\\s*)\\bbasically\\b,?\\s*",
@@ -223,6 +302,33 @@ public struct LocalTextRefiner: Sendable {
             "(?i)^\\blike,\\s+",
             "(?i),\\s*\\blike,\\s*"
         ]
+
+        // Hinglish & Gujlish verbal tics when used as fillers at clause starts / pauses
+        let indicFillers = [
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\barre\\b[,\\s]+",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bhaan\\s+toh\\b[,\\s]*",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bhan\\s+toh\\b[,\\s]*",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\btoh\\s+na\\b[,\\s]*",
+            "(?i),\\s*\\btoh\\s+na\\b,?\\s*",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bmatlab\\b,\\s*",
+            "(?i)(?:^|(?<=[.!?]\\s))\\bmatlab\\b\\s+(?=[A-Za-z])",
+            "(?i),\\s*\\bmatlab\\b,\\s*",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bsu\\s+kevai\\b[,\\s]*",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bshu\\s+kevai\\b[,\\s]*",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\baam\\s+toh\\b[,\\s]*",
+            "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bbas\\s+yaar\\b[,\\s]*"
+        ]
+
+        if isRomanizedIndicMode(languageCode) || isIndianEnglishMode(languageCode) {
+            phraseFillers.append(contentsOf: indicFillers)
+        } else {
+            // Still strip unmistakable Hinglish/Gujlish pause fillers even if user speaks Hinglish in en-US
+            phraseFillers.append(contentsOf: [
+                "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bhaan\\s+toh\\b[,\\s]*",
+                "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\bsu\\s+kevai\\b[,\\s]*",
+                "(?i)(?:^|(?<=[.!?]\\s)|,\\s*)\\baam\\s+toh\\b[,\\s]*"
+            ])
+        }
 
         for pattern in phraseFillers {
             text = replaceRegex(pattern, in: text, with: " ")
@@ -239,21 +345,12 @@ public struct LocalTextRefiner: Sendable {
         return normalizeWhitespace(text)
     }
 
-    // MARK: - 4. Smart Formatting (Commands, Lists, Paragraphs, Punctuation)
+    // MARK: - 4. Smart Formatting (Commands, Lists, Boundaries, Questions, Paragraphs)
 
     private static func applySpokenFormattingCommands(_ input: String) -> String {
         var text = input
-        // Paragraph & line break voice keywords (English + Hinglish + Gujlish)
-        text = replaceRegex("(?i)\\s*\\b(?:new paragraph|next paragraph|naya paragraph|navo paragraph)\\b\\s*", in: text, with: "\n\n")
-        text = replaceRegex("(?i)\\s*\\b(?:new line|next line|nayi line|navi line|agli line)\\b\\s*", in: text, with: "\n")
-
-        // Spoken punctuation & symbol keywords
-        text = replaceRegex("(?i)\\s*\\bfull stop\\b", in: text, with: ".")
-        text = replaceRegex("(?i)\\s*\\bquestion mark\\b", in: text, with: "?")
-        text = replaceRegex("(?i)\\s*\\b(?:exclamation mark|exclamation point)\\b", in: text, with: "!")
-        text = replaceRegex("(?i)\\s*\\bsemicolon\\b", in: text, with: ";")
-        text = replaceRegex("(?i)\\bat the rate\\b", in: text, with: "@")
-        text = replaceRegex("(?i)\\bhashtag\\s+([A-Za-z0-9_]+)", in: text, with: "#$1")
+        text = replaceRegex("(?i)\\s*\\bnew paragraph\\b\\s*", in: text, with: "\n\n")
+        text = replaceRegex("(?i)\\s*\\bnew line\\b\\s*", in: text, with: "\n")
         return text
     }
 
@@ -339,6 +436,85 @@ public struct LocalTextRefiner: Sendable {
         return trimmed.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;")))
     }
 
+    /// Breaks long unpunctuated run-on speech at natural transition cues across English, Hinglish, and Gujlish.
+    private static func insertSmartSentenceBoundaries(_ input: String) -> String {
+        let lines = input.components(separatedBy: "\n")
+        let processed = lines.map { line -> String in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return "" }
+
+            // Skip list lines
+            if trimmed.hasPrefix("• ") || trimmed.range(of: "^\\d+\\.\\s", options: .regularExpression) != nil {
+                return trimmed
+            }
+
+            // Only segment long clauses lacking sentence-ending punctuation
+            let words = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            guard words.count >= 14 else { return trimmed }
+
+            let twoWordCues: Set<String> = ["and then", "aur phir", "ane pachi"]
+            let singleWordCues: Set<String> = ["also", "lekin", "however", "anyway", "pan", "because", "but", "so"]
+
+            var output: [String] = []
+            var wordsSinceBreak = 0
+            var i = 0
+
+            while i < words.count {
+                let current = words[i]
+                let lower = current.lowercased().trimmingCharacters(in: .punctuationCharacters)
+
+                if i + 1 < words.count {
+                    let nextLower = words[i + 1].lowercased().trimmingCharacters(in: .punctuationCharacters)
+                    let pair = "\(lower) \(nextLower)"
+                    let remaining = words.count - (i + 2)
+                    if twoWordCues.contains(pair),
+                       wordsSinceBreak >= 6,
+                       remaining >= 3,
+                       let lastWord = output.last,
+                       !hasSentenceEndingPunctuation(lastWord) {
+                        output[output.count - 1] = lastWord.trimmingCharacters(in: CharacterSet(charactersIn: ",;")) + "."
+                        output.append(words[i])
+                        output.append(words[i + 1])
+                        wordsSinceBreak = 2
+                        i += 2
+                        continue
+                    }
+                }
+
+                let remainingAfter = words.count - (i + 1)
+                let minBeforeBreak = (lower == "but" || lower == "so" || lower == "because" || lower == "pan") ? 9 : 7
+                if singleWordCues.contains(lower),
+                   wordsSinceBreak >= minBeforeBreak,
+                   remainingAfter >= 4,
+                   let lastWord = output.last,
+                   !hasSentenceEndingPunctuation(lastWord) {
+                    output[output.count - 1] = lastWord.trimmingCharacters(in: CharacterSet(charactersIn: ",;")) + "."
+                    output.append(current)
+                    wordsSinceBreak = 1
+                    i += 1
+                    continue
+                }
+
+                output.append(current)
+                if hasSentenceEndingPunctuation(current) {
+                    wordsSinceBreak = 0
+                } else {
+                    wordsSinceBreak += 1
+                }
+                i += 1
+            }
+
+            return output.joined(separator: " ")
+        }
+
+        return processed.joined(separator: "\n")
+    }
+
+    private static func hasSentenceEndingPunctuation(_ word: String) -> Bool {
+        guard let last = word.last else { return false }
+        return last == "." || last == "?" || last == "!"
+    }
+
     private static func cleanPunctuationAndSpacing(_ input: String) -> String {
         let lines = input.components(separatedBy: "\n")
         let cleanedLines = lines.map { line -> String in
@@ -358,7 +534,7 @@ public struct LocalTextRefiner: Sendable {
         return cleanedLines.joined(separator: "\n")
     }
 
-    private static func fixSentenceCapitalizationAndPronouns(_ input: String) -> String {
+    private static func fixSentenceCapitalizationAndPronouns(_ input: String, languageCode: String) -> String {
         var text = input
 
         // Fix standalone lowercase "i" and common contractions
@@ -383,7 +559,7 @@ public struct LocalTextRefiner: Sendable {
             }
         }
 
-        // Add terminal period on prose lines that lack ending punctuation (excluding list items or headings)
+        // Apply smart question mark detection & terminal punctuation per line / sentence
         let lines = result.components(separatedBy: "\n")
         let finalizedLines = lines.map { line -> String in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -392,13 +568,113 @@ public struct LocalTextRefiner: Sendable {
             if isListLine {
                 return trimmed
             }
-            if let last = trimmed.last, !".!?:;".contains(last) {
-                return trimmed + "."
-            }
-            return trimmed
+            return applyQuestionAndTerminalPunctuation(to: trimmed, languageCode: languageCode)
         }
 
         return finalizedLines.joined(separator: "\n")
+    }
+
+    private static func applyQuestionAndTerminalPunctuation(to line: String, languageCode: String) -> String {
+        let sentences = splitSentences(line)
+        if sentences.count > 1 {
+            return sentences.map { sentence -> String in
+                var s = sentence.trimmingCharacters(in: .whitespaces)
+                guard !s.isEmpty else { return "" }
+                if isQuestionSentence(s, languageCode: languageCode) {
+                    if s.hasSuffix(".") {
+                        s.removeLast()
+                        return s + "?"
+                    } else if let last = s.last, !".!?:;".contains(last) {
+                        return s + "?"
+                    }
+                } else if let last = s.last, !".!?:;".contains(last) {
+                    return s + "."
+                }
+                return s
+            }.joined(separator: " ")
+        }
+
+        var single = line
+        if isQuestionSentence(single, languageCode: languageCode) {
+            if single.hasSuffix(".") && !single.hasSuffix("...") {
+                single.removeLast()
+                return single + "?"
+            }
+            if let last = single.last, !".!?:;".contains(last) {
+                return single + "?"
+            }
+            return single
+        }
+
+        if let last = single.last, !".!?:;".contains(last) {
+            return single + "."
+        }
+        return single
+    }
+
+    /// Detects questions in English, Hinglish, and Gujlish.
+    private static func isQuestionSentence(_ sentence: String, languageCode: String) -> Bool {
+        let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasSuffix("!") else { return false }
+        if trimmed.hasSuffix("?") { return true }
+
+        let cleaned = trimmed
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".,;:\"'"))
+        let words = cleaned.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard let first = words.first else { return false }
+
+        // English interrogative starts
+        let englishQuestionStarters: Set<String> = [
+            "who", "what", "when", "where", "why", "how",
+            "can", "could", "would", "should", "did", "do", "does",
+            "is", "are", "was", "were", "will", "shall",
+            "haven't", "hasn't", "isn't", "aren't", "don't", "doesn't", "didn't", "won't", "wouldn't", "couldn't"
+        ]
+        if englishQuestionStarters.contains(first) && words.count >= 2 {
+            // Avoid false positives on exclamations like "what a great day"
+            if first == "what" && words.count >= 2 && words[1] == "a" {
+                return false
+            }
+            return true
+        }
+
+        // Hinglish interrogative words & tag endings
+        let hinglishQuestionWords: Set<String> = [
+            "kya", "kab", "kahan", "kaha", "kaise", "kyun", "kyu", "kitna", "kitne", "kaun"
+        ]
+        if hinglishQuestionWords.contains(first)
+            || cleaned.contains("kya haal")
+            || cleaned.hasSuffix("hai na")
+            || cleaned.hasSuffix("theek hai na")
+            || cleaned.hasSuffix("kya") {
+            return true
+        }
+
+        // Gujlish interrogative words & tag endings
+        let gujlishQuestionWords: Set<String> = [
+            "kem", "su", "shu", "kyare", "ketla", "ketlu", "kon"
+        ]
+        if gujlishQuestionWords.contains(first)
+            || cleaned.contains("kem cho")
+            || cleaned.contains("su kare che")
+            || cleaned.contains("shu kare che")
+            || cleaned.contains("kevi rite")
+            || cleaned.hasSuffix("che ne")
+            || cleaned.hasSuffix("chhe ne")
+            || cleaned.hasSuffix("barabar ne") {
+            return true
+        }
+
+        // Mid-sentence Hinglish/Gujlish question cues in Indic modes
+        if isRomanizedIndicMode(languageCode) || isIndianEnglishMode(languageCode) {
+            let indicMidCues: Set<String> = ["kya", "kab", "kahan", "kaise", "kyun", "kitna", "kem", "kyare", "ketla", "ketlu", "shu"]
+            if words.contains(where: { indicMidCues.contains($0) }) {
+                return true
+            }
+        }
+
+        return false
     }
 
     private static func insertAutoParagraphBreaks(_ input: String) -> String {
@@ -430,11 +706,7 @@ public struct LocalTextRefiner: Sendable {
 
     // MARK: - 5. Personal Dictionary Replacement
 
-    private static func applyPersonalDictionary(
-        _ input: String,
-        entries: [DictionaryEntry],
-        languageCode: String
-    ) -> String {
+    private static func applyPersonalDictionary(_ input: String, entries: [DictionaryEntry]) -> String {
         var text = input
 
         // Build (searchPhrase, replacementTerm) pairs sorted longest-first
@@ -447,12 +719,6 @@ public struct LocalTextRefiner: Sendable {
                 let cleanAlias = alias.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanAlias.isEmpty {
                     replacements.append((cleanAlias, target))
-                    if IndicRomanizer.containsIndicScript(cleanAlias) {
-                        let romanizedAlias = IndicRomanizer.romanize(cleanAlias, languageCode: languageCode)
-                        if !romanizedAlias.isEmpty && romanizedAlias != cleanAlias {
-                            replacements.append((romanizedAlias, target))
-                        }
-                    }
                 }
             }
         }
@@ -471,7 +737,11 @@ public struct LocalTextRefiner: Sendable {
 
     // MARK: - 6. Writing Style Preset Adaptation
 
-    private static func applyStylePreset(_ input: String, style: WritingStylePreset) -> String {
+    private static func applyStylePreset(
+        _ input: String,
+        style: WritingStylePreset,
+        languageCode: String
+    ) -> String {
         var text = input
 
         switch style {
@@ -479,7 +749,7 @@ public struct LocalTextRefiner: Sendable {
             return text
 
         case .casual:
-            // Trim trailing period on a single short sentence for natural chat feel
+            // Trim trailing period on a single short sentence for natural chat feel (keep ? and !)
             let words = text.split(whereSeparator: { $0.isWhitespace })
             if !text.contains("\n"), words.count <= 14, text.hasSuffix("."), !text.hasSuffix("...") {
                 let sentenceCount = splitSentences(text).count
@@ -504,7 +774,7 @@ public struct LocalTextRefiner: Sendable {
             for (pattern, replacement) in formalReplacements {
                 text = replaceRegex(pattern, in: text, with: replacement)
             }
-            text = fixSentenceCapitalizationAndPronouns(text)
+            text = fixSentenceCapitalizationAndPronouns(text, languageCode: languageCode)
             return text
 
         case .email:
@@ -532,7 +802,7 @@ public struct LocalTextRefiner: Sendable {
                 text = replaceRegex(pattern, in: text, with: replacement)
             }
             text = cleanPunctuationAndSpacing(text)
-            text = fixSentenceCapitalizationAndPronouns(text)
+            text = fixSentenceCapitalizationAndPronouns(text, languageCode: languageCode)
             return text
         }
     }

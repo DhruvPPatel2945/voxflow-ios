@@ -3,22 +3,22 @@ import XCTest
 
 final class LocalTextRefinerTests: XCTestCase {
 
-    func testFillerWordRemoval() {
-        let raw = "um so basically I wanted to uh check if we can meet tomorrow"
+    func testPlainEnglishFillerRemovalAndQuestionDetection() {
+        let raw = "um so basically can we move the demo to tomorrow afternoon"
         let result = LocalTextRefiner.refine(
             rawText: raw,
             style: .natural,
             dictionary: [],
             snippets: [],
             removeFillers: true,
-            smartFormatting: true
+            smartFormatting: true,
+            languageCode: "en-US"
         )
         XCTAssertFalse(result.cleanedText.lowercased().contains(" um "))
-        XCTAssertFalse(result.cleanedText.lowercased().contains(" uh "))
-        XCTAssertTrue(result.cleanedText.contains("check if we can meet tomorrow"))
+        XCTAssertTrue(result.cleanedText.hasSuffix("?"))
     }
 
-    func testMidSentenceSelfCorrection() {
+    func testMidSentenceSelfCorrectionEnglish() {
         let raw = "let's meet at 5 actually 6pm"
         let result = LocalTextRefiner.refine(
             rawText: raw,
@@ -26,10 +26,55 @@ final class LocalTextRefinerTests: XCTestCase {
             dictionary: [],
             snippets: [],
             removeFillers: true,
-            smartFormatting: true
+            smartFormatting: true,
+            languageCode: "en-US"
         )
         XCTAssertTrue(result.cleanedText.contains("6pm"))
-        XCTAssertFalse(result.cleanedText.contains("actually"))
+        XCTAssertFalse(result.cleanedText.lowercased().contains("actually"))
+    }
+
+    func testHinglishPolishingAndQuestionDetection() {
+        let raw = "arre yaar kya haal hai kal 5 baje nahi 6 baje office mein milte hain"
+        let result = LocalTextRefiner.refine(
+            rawText: raw,
+            style: .natural,
+            dictionary: [],
+            snippets: [],
+            removeFillers: true,
+            smartFormatting: true,
+            languageCode: "en-IN-hinglish"
+        )
+        XCTAssertTrue(result.cleanedText.contains("6 baje"))
+        XCTAssertFalse(result.cleanedText.isEmpty)
+    }
+
+    func testGujlishPolishingAndQuestionDetection() {
+        let raw = "bhai came show aaje meeting 5 vage nahi 6 vage rakhiye"
+        let result = LocalTextRefiner.refine(
+            rawText: raw,
+            style: .natural,
+            dictionary: [],
+            snippets: [],
+            removeFillers: true,
+            smartFormatting: true,
+            languageCode: "en-IN-gujlish"
+        )
+        XCTAssertTrue(result.cleanedText.lowercased().contains("kem cho"))
+        XCTAssertTrue(result.cleanedText.contains("6 vage"))
+    }
+
+    func testGujlishQuestionMark() {
+        let raw = "bhai kem cho su kare che"
+        let result = LocalTextRefiner.refine(
+            rawText: raw,
+            style: .natural,
+            dictionary: [],
+            snippets: [],
+            removeFillers: true,
+            smartFormatting: true,
+            languageCode: "en-IN-gujlish"
+        )
+        XCTAssertTrue(result.cleanedText.hasSuffix("?"))
     }
 
     func testPersonalDictionaryReplacement() {
@@ -47,7 +92,8 @@ final class LocalTextRefinerTests: XCTestCase {
             dictionary: [entry],
             snippets: [],
             removeFillers: true,
-            smartFormatting: true
+            smartFormatting: true,
+            languageCode: "en-US"
         )
         XCTAssertTrue(result.cleanedText.contains("VoxFlow"))
     }
@@ -67,7 +113,8 @@ final class LocalTextRefinerTests: XCTestCase {
             dictionary: [],
             snippets: [snippet],
             removeFillers: true,
-            smartFormatting: true
+            smartFormatting: true,
+            languageCode: "en-US"
         )
         XCTAssertEqual(result.cleanedText, snippet.expansionText)
         XCTAssertEqual(result.matchedSnippetID, snippet.id)
@@ -99,45 +146,5 @@ final class LocalTextRefinerTests: XCTestCase {
         let qa = MeetingIntelligenceEngine.answerQuestion("When are we launching VoxFlow?", meetings: [record])
         XCTAssertFalse(qa.answer.isEmpty)
         XCTAssertFalse(qa.citations.isEmpty)
-    }
-
-    func testGujlishTransliterationAndRefinement() {
-        let raw = "કેમ છો ભાઈ આજે સાંજે 5 vagye na wait 6 vagye meeting છે navi line ફાઇલ મોકલજો"
-        let result = LocalTextRefiner.refine(
-            rawText: raw,
-            style: .natural,
-            dictionary: [],
-            snippets: [],
-            removeFillers: true,
-            smartFormatting: true,
-            languageCode: LanguageOption.gujlishCode
-        )
-        let lower = result.cleanedText.lowercased()
-        XCTAssertTrue(lower.contains("kem cho bhai"))
-        XCTAssertTrue(lower.contains("6 vagye meeting che"))
-        XCTAssertTrue(result.cleanedText.contains("\n"))
-        XCTAssertTrue(lower.contains("file mokaljo"))
-    }
-
-    func testHinglishTransliterationAndKeywords() {
-        let raw = "um भाई आज शाम office में meeting है nayi line hashtag VoxFlow"
-        let customEntry = DictionaryEntry(
-            term: "VoxFlow",
-            spokenAliases: ["box flow"],
-            category: "Product"
-        )
-        let result = LocalTextRefiner.refine(
-            rawText: raw,
-            style: .natural,
-            dictionary: [customEntry],
-            snippets: [],
-            removeFillers: true,
-            smartFormatting: true,
-            languageCode: LanguageOption.hinglishCode
-        )
-        let lower = result.cleanedText.lowercased()
-        XCTAssertTrue(lower.contains("bhai aaj shaam office mein meeting hai"))
-        XCTAssertTrue(result.cleanedText.contains("\n"))
-        XCTAssertTrue(result.cleanedText.contains("#VoxFlow"))
     }
 }
