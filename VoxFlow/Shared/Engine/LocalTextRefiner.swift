@@ -291,12 +291,13 @@ public struct LocalTextRefiner: Sendable {
 
         // Multi-word English conversational fillers
         var phraseFillers = [
+            "(?i)^\\bso\\b,?\\s+(?=(?:basically|actually|you know|i mean|um+|uh+|like,|can|could|would|should|will|did|do|does|is|are|was|were|who|what|when|where|why|how)\\b)",
             "(?i)(?:^|,\\s*)\\byou know\\b,?\\s*",
             "(?i)\\byou know what i mean\\b,?",
             "(?i)(?:^|,\\s*)\\bi mean\\b,?\\s*",
             "(?i)\\bsort of\\b",
             "(?i)\\bkind of\\b(?!\\s+(?:music|food|thing|person|movie|book|work|problem|question))",
-            "(?i)(?:^|,\\s*)\\bbasically\\b,?\\s*",
+            "(?i)(?:^|,\\s*|\\bso\\s+)\\bbasically\\b,?\\s*",
             "(?i)\\bbasically\\b(?=,)",
             "(?i)(?:^|\\s)\\blike\\s+like\\b",
             "(?i)^\\blike,\\s+",
@@ -624,17 +625,22 @@ public struct LocalTextRefiner: Sendable {
         let words = cleaned.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard let first = words.first else { return false }
 
-        // English interrogative starts
+        // English interrogative starts (also allow a single discourse opener like "so" / "hey" / "well")
         let englishQuestionStarters: Set<String> = [
             "who", "what", "when", "where", "why", "how",
             "can", "could", "would", "should", "did", "do", "does",
             "is", "are", "was", "were", "will", "shall",
             "haven't", "hasn't", "isn't", "aren't", "don't", "doesn't", "didn't", "won't", "wouldn't", "couldn't"
         ]
-        if englishQuestionStarters.contains(first) && words.count >= 2 {
+        let discourseOpeners: Set<String> = ["so", "hey", "hi", "well", "ok", "okay", "bhai", "yaar"]
+        let questionStartWord = (discourseOpeners.contains(first) && words.count >= 3) ? words[1] : first
+        if englishQuestionStarters.contains(questionStartWord) && words.count >= 2 {
             // Avoid false positives on exclamations like "what a great day"
-            if first == "what" && words.count >= 2 && words[1] == "a" {
-                return false
+            if questionStartWord == "what" {
+                let nextIdx = (questionStartWord == first) ? 1 : 2
+                if words.count > nextIdx && words[nextIdx] == "a" {
+                    return false
+                }
             }
             return true
         }
