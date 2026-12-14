@@ -45,6 +45,7 @@ struct MeetingsView: View {
                                 }
                             }
                         }
+                        .listStyle(.insetGrouped)
                         .scrollContentBackground(.hidden)
                     }
                 }
@@ -97,42 +98,44 @@ struct MeetingsView: View {
                 navState.showMeetingRecorderSheet = true
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "record.circle.fill")
-                        .font(.title3)
+                    Image(systemName: "record.circle")
+                        .font(.body.weight(.medium))
                     Text("Record Meeting")
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
+                .padding(.vertical, 13)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.recordingCoral)
+                        .fill(Color.inkPrimary)
                 )
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.canvasBackground)
             }
+            .buttonStyle(.plain)
 
             Button {
                 VoxFlowHaptics.light()
                 showAskMeetingsSheet = true
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "sparkles.rectangle.stack")
-                        .font(.title3)
+                    Image(systemName: "magnifyingglass")
+                        .font(.body.weight(.medium))
                     Text("Ask Meetings")
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
+                .padding(.vertical, 13)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Color.surfaceCard)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color.accentAmber.opacity(0.45), lineWidth: 1.5)
-                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.inkSecondary.opacity(0.16), lineWidth: 0.75)
                 )
                 .foregroundStyle(Color.inkPrimary)
             }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -141,15 +144,15 @@ struct MeetingsView: View {
     // MARK: - Past Meeting Row
 
     private func meetingRow(_ meeting: MeetingRecord) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(meeting.title)
-                    .font(.headline)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Color.inkPrimary)
                     .lineLimit(1)
                 Spacer()
                 Text(formatDuration(meeting.durationSeconds))
-                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(Color.inkSecondary)
             }
 
@@ -161,24 +164,24 @@ struct MeetingsView: View {
             }
 
             HStack(spacing: 12) {
-                Label(meeting.createdAt.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
+                Text(meeting.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption2)
                     .foregroundStyle(Color.inkSecondary)
 
                 let completedCount = meeting.actionItems.filter(\.isCompleted).count
-                Label("\(completedCount)/\(meeting.actionItems.count) actions", systemImage: "checklist")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(meeting.actionItems.isEmpty ? Color.inkSecondary : Color.accentAmber)
+                Text("\(completedCount)/\(meeting.actionItems.count) actions")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Color.inkSecondary)
 
                 let bookmarks = meeting.segments.filter(\.isBookmarked).count
                 if bookmarks > 0 {
-                    Label("\(bookmarks)", systemImage: "star.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.accentAmber)
+                    Label("\(bookmarks)", systemImage: "bookmark.fill")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Color.inkPrimary)
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
     }
 
     // MARK: - Empty State
@@ -186,15 +189,15 @@ struct MeetingsView: View {
     private var emptyMeetingsState: some View {
         VStack(spacing: 14) {
             Spacer()
-            Image(systemName: "person.2.wave.2.fill")
-                .font(.system(size: 42))
-                .foregroundStyle(Color.accentAmber)
+            Image(systemName: "person.2")
+                .font(.system(size: 36, weight: .medium))
+                .foregroundStyle(Color.inkSecondary)
 
-            Text("In-Person Meeting Notetaker")
-                .font(.title3.weight(.bold))
+            Text("Meeting Notetaker")
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Color.inkPrimary)
 
-            Text("Record meetings locally on your iPhone with live transcripts, one-tap bookmarks, automatic summaries, action items, and private AI Q&A.")
+            Text("Record in-person meetings locally with live transcripts, bookmarks, automatic summaries, action items, and private Q&A.")
                 .font(.subheadline)
                 .foregroundStyle(Color.inkSecondary)
                 .multilineTextAlignment(.center)
@@ -248,76 +251,82 @@ private struct ActiveMeetingRecorderSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                // Header & Timer
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     TextField("Meeting Title (e.g. Product Sync)", text: $meetingTitle)
-                        .font(.headline)
+                        .font(.body.weight(.medium))
                         .padding(12)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.surfaceCard)
+                                .fill(Color.surfaceElevated)
                         )
                         .foregroundStyle(Color.inkPrimary)
 
                     HStack {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 7) {
                             Circle()
                                 .fill(speechService.isRecording ? Color.recordingCoral : Color.inkSecondary)
-                                .frame(width: 10, height: 10)
-                            Text(speechService.isRecording ? "RECORDING LIVE" : "READY")
-                                .font(.caption.weight(.bold))
-                                .tracking(0.8)
+                                .frame(width: 8, height: 8)
+                            Text(speechService.isRecording ? "Recording" : "Ready")
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(speechService.isRecording ? Color.recordingCoral : Color.inkSecondary)
                         }
 
                         Spacer()
 
                         let currentLang = LanguageOption.option(for: store.settings.languageCode)
-                        Text("\(currentLang.flag) \(currentLang.shortLabel)")
+                        Text(currentLang.shortLabel)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.inkPrimary)
+                            .foregroundStyle(Color.inkSecondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(Capsule().fill(Color.surfaceElevated))
 
                         Text(formatTimer(speechService.elapsedSeconds))
-                            .font(.title2.weight(.bold).monospacedDigit())
+                            .font(.title3.weight(.semibold).monospacedDigit())
                             .foregroundStyle(Color.inkPrimary)
                     }
 
-                    LiveWaveformView(samples: speechService.waveformSamples, isRecording: speechService.isRecording)
-                        .frame(height: 44)
-                        .padding(.horizontal, 4)
+                    LiveWaveformView(
+                        samples: speechService.waveformSamples,
+                        isRecording: speechService.isRecording,
+                        barCount: 24,
+                        maxHeight: 34
+                    )
+                    .frame(height: 34)
+                    .padding(.horizontal, 4)
 
-                    // Speaker Selector
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(speakerOptions, id: \.self) { speaker in
+                                let active = currentSpeaker == speaker
                                 Button {
                                     commitLiveSegment(bookmarked: false)
                                     currentSpeaker = speaker
                                 } label: {
                                     Text(speaker)
-                                        .font(.caption.weight(.semibold))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 6)
                                         .background(
-                                            Capsule().fill(currentSpeaker == speaker ? Color.accentAmber : Color.surfaceElevated)
+                                            Capsule().fill(active ? Color.inkPrimary : Color.surfaceElevated)
                                         )
-                                        .foregroundStyle(currentSpeaker == speaker ? .white : Color.inkSecondary)
+                                        .foregroundStyle(active ? Color.canvasBackground : Color.inkSecondary)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
                 }
-                .padding(14)
+                .padding(16)
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.surfaceCard)
                 )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                )
 
-                // Live Scrolling Transcript
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 10) {
@@ -330,8 +339,8 @@ private struct ActiveMeetingRecorderSheet: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
                                         Text(currentSpeaker)
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(Color.accentAmber)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(Color.inkPrimary)
                                         Text(formatTimer(speechService.elapsedSeconds))
                                             .font(.caption2.monospacedDigit())
                                             .foregroundStyle(Color.inkSecondary)
@@ -349,7 +358,7 @@ private struct ActiveMeetingRecorderSheet: View {
                                 .id("live-tail")
                             }
                         }
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 2)
                     }
                     .onChange(of: speechService.liveTranscript) { _, _ in
                         if liveUncommittedText.count > 160 {
@@ -363,55 +372,55 @@ private struct ActiveMeetingRecorderSheet: View {
 
                 if let error = speechService.errorMessage, !error.isEmpty {
                     HStack(spacing: 10) {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                        Text(error)
                             .font(.caption)
                             .foregroundStyle(Color.recordingCoral)
                         Spacer()
                         if permissionDenied {
-                            Button("Grant") {
+                            Button("Allow") {
                                 startMeetingRecording()
                             }
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.canvasBackground)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(Capsule().fill(Color.accentAmber))
+                            .background(Capsule().fill(Color.inkPrimary))
 
                             Button("Settings") {
                                 if let url = URL(string: UIApplication.openSettingsURLString) {
                                     UIApplication.shared.open(url)
                                 }
                             }
-                            .font(.caption.weight(.semibold))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkPrimary)
                         }
                     }
                     .padding(10)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.recordingCoral.opacity(0.10))
+                            .fill(Color.surfaceCard)
                     )
                 }
 
-                // Bottom Controls
                 HStack(spacing: 12) {
                     Button {
                         bookmarkCurrentMoment()
                     } label: {
-                        Label("Bookmark Moment", systemImage: "star.fill")
+                        Label("Bookmark", systemImage: "bookmark")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(Color.surfaceCard)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .stroke(Color.accentAmber, lineWidth: 1.5)
-                                    )
                             )
-                            .foregroundStyle(Color.accentAmber)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(Color.inkSecondary.opacity(0.18), lineWidth: 0.75)
+                            )
+                            .foregroundStyle(Color.inkPrimary)
                     }
+                    .buttonStyle(.plain)
                     .disabled(isSummarizing)
 
                     Button {
@@ -421,10 +430,11 @@ private struct ActiveMeetingRecorderSheet: View {
                             if isSummarizing {
                                 ProgressView().tint(.white)
                             } else {
-                                Image(systemName: "checkmark.circle.fill")
+                                Image(systemName: "stop.fill")
+                                    .font(.caption)
                             }
-                            Text(isSummarizing ? "Summarizing…" : "Finish & Summarize")
-                                .font(.subheadline.weight(.bold))
+                            Text(isSummarizing ? "Summarizing…" : "Finish")
+                                .font(.subheadline.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -434,6 +444,7 @@ private struct ActiveMeetingRecorderSheet: View {
                         )
                         .foregroundStyle(.white)
                     }
+                    .buttonStyle(.plain)
                     .disabled(isSummarizing)
                 }
             }
@@ -468,16 +479,16 @@ private struct ActiveMeetingRecorderSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(segment.speakerLabel)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.accentAmber)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.inkPrimary)
                 Text(formatTimer(segment.timestampSeconds))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(Color.inkSecondary)
                 Spacer()
                 if segment.isBookmarked {
-                    Image(systemName: "star.fill")
+                    Image(systemName: "bookmark.fill")
                         .font(.caption)
-                        .foregroundStyle(Color.accentAmber)
+                        .foregroundStyle(Color.inkPrimary)
                 }
             }
             Text(segment.text)
@@ -489,9 +500,12 @@ private struct ActiveMeetingRecorderSheet: View {
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.surfaceCard)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(segment.isBookmarked ? Color.accentAmber : Color.clear, lineWidth: 1.2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    segment.isBookmarked ? Color.inkPrimary.opacity(0.4) : Color.inkSecondary.opacity(0.10),
+                    lineWidth: segment.isBookmarked ? 1.0 : 0.75
                 )
         )
     }
@@ -579,7 +593,6 @@ private struct ActiveMeetingRecorderSheet: View {
             let result = await speechService.stopRecording()
             AppGroupStore.shared.setNotetakerRecording(false)
 
-            // Capture any final uncommitted text
             if result.transcript.count > consumedTranscriptLength {
                 let start = result.transcript.index(result.transcript.startIndex, offsetBy: consumedTranscriptLength)
                 let tail = String(result.transcript[start...]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -700,8 +713,8 @@ struct MeetingDetailView: View {
         }
         md += "## Transcript\n"
         for seg in meeting.segments {
-            let star = seg.isBookmarked ? " ★" : ""
-            md += "- [\(formatTimestamp(seg.timestampSeconds))] **\(seg.speakerLabel)**\(star): \(seg.text)\n"
+            let mark = seg.isBookmarked ? " [Bookmarked]" : ""
+            md += "- [\(formatTimestamp(seg.timestampSeconds))] **\(seg.speakerLabel)**\(mark): \(seg.text)\n"
         }
         return md
     }
@@ -744,11 +757,12 @@ struct MeetingDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Executive Summary", systemImage: "doc.text.magnifyingglass")
+                    Text("Executive Summary")
                         .font(.headline)
                         .foregroundStyle(Color.inkPrimary)
                     Text(meeting.summary.isEmpty ? "No summary generated." : meeting.summary)
                         .font(.body)
+                        .lineSpacing(3)
                         .foregroundStyle(Color.inkPrimary)
                 }
                 .padding(16)
@@ -757,9 +771,13 @@ struct MeetingDetailView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.surfaceCard)
                 )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                )
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Key Decisions", systemImage: "checkmark.seal.fill")
+                    Text("Key Decisions")
                         .font(.headline)
                         .foregroundStyle(Color.inkPrimary)
 
@@ -771,9 +789,9 @@ struct MeetingDetailView: View {
                         ForEach(meeting.keyDecisions, id: \.self) { decision in
                             HStack(alignment: .top, spacing: 10) {
                                 Circle()
-                                    .fill(Color.accentAmber)
-                                    .frame(width: 7, height: 7)
-                                    .padding(.top, 6)
+                                    .fill(Color.inkPrimary)
+                                    .frame(width: 5, height: 5)
+                                    .padding(.top, 7)
                                 Text(decision)
                                     .font(.subheadline)
                                     .foregroundStyle(Color.inkPrimary)
@@ -786,6 +804,10 @@ struct MeetingDetailView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.surfaceCard)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
                 )
             }
             .padding(16)
@@ -803,6 +825,10 @@ struct MeetingDetailView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(Color.surfaceCard)
                     )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                    )
                 Button {
                     let clean = newActionItemText.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !clean.isEmpty else { return }
@@ -814,7 +840,7 @@ struct MeetingDetailView: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(Color.accentAmber)
+                        .foregroundStyle(Color.inkPrimary)
                 }
                 .disabled(newActionItemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -824,10 +850,10 @@ struct MeetingDetailView: View {
                 VStack(spacing: 8) {
                     Spacer()
                     Image(systemName: "checklist")
-                        .font(.largeTitle)
+                        .font(.title2)
                         .foregroundStyle(Color.inkSecondary)
                     Text("No action items yet")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Color.inkPrimary)
                     Spacer()
                 }
@@ -852,8 +878,8 @@ struct MeetingDetailView: View {
 
                                     if let owner = item.owner, !owner.isEmpty {
                                         Text("Owner: \(owner)")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(Color.accentAmber)
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(Color.inkSecondary)
                                     }
                                 }
                                 Spacer()
@@ -868,6 +894,7 @@ struct MeetingDetailView: View {
                         store.saveMeeting(meeting)
                     }
                 }
+                .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
             }
         }
@@ -891,19 +918,20 @@ struct MeetingDetailView: View {
                 )
 
                 Button {
-                    withAnimation(VoxFlowTheme.springAnimation) {
+                    withAnimation(VoxFlowTheme.quickSpring) {
                         bookmarkedOnly.toggle()
                     }
                 } label: {
-                    Image(systemName: bookmarkedOnly ? "star.fill" : "star")
-                        .font(.body)
+                    Image(systemName: bookmarkedOnly ? "bookmark.fill" : "bookmark")
+                        .font(.body.weight(.medium))
                         .padding(10)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(bookmarkedOnly ? Color.accentAmber : Color.surfaceCard)
+                                .fill(bookmarkedOnly ? Color.inkPrimary : Color.surfaceCard)
                         )
-                        .foregroundStyle(bookmarkedOnly ? .white : Color.inkSecondary)
+                        .foregroundStyle(bookmarkedOnly ? Color.canvasBackground : Color.inkSecondary)
                 }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
 
@@ -922,8 +950,8 @@ struct MeetingDetailView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Text(segment.speakerLabel)
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(Color.accentAmber)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.inkPrimary)
                                     Text(formatTimestamp(segment.timestampSeconds))
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(Color.inkSecondary)
@@ -931,9 +959,9 @@ struct MeetingDetailView: View {
                                     Button {
                                         toggleBookmark(segmentID: segment.id)
                                     } label: {
-                                        Image(systemName: segment.isBookmarked ? "star.fill" : "star")
+                                        Image(systemName: segment.isBookmarked ? "bookmark.fill" : "bookmark")
                                             .font(.caption)
-                                            .foregroundStyle(segment.isBookmarked ? Color.accentAmber : Color.inkSecondary)
+                                            .foregroundStyle(segment.isBookmarked ? Color.inkPrimary : Color.inkSecondary)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -947,6 +975,10 @@ struct MeetingDetailView: View {
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(Color.surfaceCard)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
                             )
                         }
                     }
@@ -1003,21 +1035,25 @@ private struct AskMeetingsSheet: View {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(Color.surfaceCard)
                         )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Color.inkSecondary.opacity(0.12), lineWidth: 0.75)
+                        )
 
                     Button {
                         runQuery()
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.title)
-                            .foregroundStyle(Color.accentAmber)
+                            .foregroundStyle(Color.inkPrimary)
                     }
                     .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
                 if !hasSearched {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("TRY ASKING")
-                            .font(.caption2.weight(.bold))
+                        Text("Suggested")
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
 
                         ForEach(starterPrompts, id: \.self) { prompt in
@@ -1039,6 +1075,10 @@ private struct AskMeetingsSheet: View {
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .fill(Color.surfaceCard)
                                 )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                                )
                             }
                             .buttonStyle(.plain)
                         }
@@ -1049,12 +1089,13 @@ private struct AskMeetingsSheet: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Label("Local AI Answer", systemImage: "sparkles")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color.accentAmber)
+                                Text("Answer")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.inkSecondary)
 
                                 Text(answerText)
                                     .font(.body)
+                                    .lineSpacing(3)
                                     .foregroundStyle(Color.inkPrimary)
                             }
                             .padding(14)
@@ -1063,10 +1104,14 @@ private struct AskMeetingsSheet: View {
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(Color.surfaceCard)
                             )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                            )
 
                             if !citations.isEmpty {
-                                Text("CITED EXCERPTS")
-                                    .font(.caption2.weight(.bold))
+                                Text("Sources")
+                                    .font(.caption.weight(.medium))
                                     .foregroundStyle(Color.inkSecondary)
 
                                 ForEach(Array(citations.enumerated()), id: \.offset) { _, citation in
@@ -1078,8 +1123,8 @@ private struct AskMeetingsSheet: View {
                                         VStack(alignment: .leading, spacing: 6) {
                                             HStack {
                                                 Text(citation.meetingTitle)
-                                                    .font(.caption.weight(.bold))
-                                                    .foregroundStyle(Color.accentAmber)
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundStyle(Color.inkPrimary)
                                                 Spacer()
                                                 Text(formatTimestamp(citation.timestamp))
                                                     .font(.caption2.monospacedDigit())
@@ -1087,7 +1132,7 @@ private struct AskMeetingsSheet: View {
                                             }
                                             Text("“\(citation.excerpt)”")
                                                 .font(.caption)
-                                                .foregroundStyle(Color.inkPrimary)
+                                                .foregroundStyle(Color.inkSecondary)
                                                 .multilineTextAlignment(.leading)
                                         }
                                         .padding(12)
@@ -1095,6 +1140,10 @@ private struct AskMeetingsSheet: View {
                                         .background(
                                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                                 .fill(Color.surfaceCard)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
                                         )
                                     }
                                     .buttonStyle(.plain)

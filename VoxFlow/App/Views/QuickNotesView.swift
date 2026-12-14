@@ -63,8 +63,8 @@ struct QuickNotesView: View {
 
                 if let toastMessage {
                     Text(toastMessage)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.canvasBackground)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(Capsule().fill(Color.inkPrimary))
@@ -79,16 +79,17 @@ struct QuickNotesView: View {
                     Button {
                         navState.showQuickNoteSheet = true
                     } label: {
-                        Label("New Voice Note", systemImage: "mic.badge.plus")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.accentAmber)
+                        Image(systemName: "plus")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Color.inkPrimary)
                     }
+                    .accessibilityLabel("New voice note")
                 }
             }
             .sheet(isPresented: $navState.showQuickNoteSheet) {
                 QuickNoteCaptureSheet { note in
                     store.saveNote(note)
-                    showToast("Saved voice note")
+                    showToast("Saved note")
                 }
             }
             .sheet(item: $selectedNote) { note in
@@ -127,9 +128,13 @@ struct QuickNotesView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    Capsule().fill(isSelected ? Color.accentAmber : Color.surfaceCard)
+                    Capsule().fill(isSelected ? Color.inkPrimary : Color.surfaceCard)
                 )
-                .foregroundStyle(isSelected ? .white : Color.inkSecondary)
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.inkSecondary.opacity(isSelected ? 0 : 0.14), lineWidth: 0.75)
+                )
+                .foregroundStyle(isSelected ? Color.canvasBackground : Color.inkSecondary)
         }
         .buttonStyle(.plain)
     }
@@ -140,7 +145,7 @@ struct QuickNotesView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 6) {
                 Text(note.title)
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.inkPrimary)
                     .lineLimit(2)
                 Spacer(minLength: 4)
@@ -148,8 +153,8 @@ struct QuickNotesView: View {
                     togglePin(note)
                 } label: {
                     Image(systemName: note.isPinned ? "pin.fill" : "pin")
-                        .font(.caption)
-                        .foregroundStyle(note.isPinned ? Color.accentAmber : Color.inkSecondary)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(note.isPinned ? Color.inkPrimary : Color.inkSecondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -166,12 +171,12 @@ struct QuickNotesView: View {
                         ForEach(note.tags, id: \.self) { tag in
                             Text("#\(tag)")
                                 .font(.caption2.weight(.medium))
-                                .foregroundStyle(Color.accentAmber)
+                                .foregroundStyle(Color.inkSecondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(
                                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(Color.accentAmber.opacity(0.12))
+                                        .fill(Color.surfaceElevated)
                                 )
                         }
                     }
@@ -210,9 +215,12 @@ struct QuickNotesView: View {
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.surfaceCard)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(note.isPinned ? Color.accentAmber.opacity(0.4) : Color.clear, lineWidth: 1.2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
+                    note.isPinned ? Color.inkPrimary.opacity(0.35) : Color.inkSecondary.opacity(0.10),
+                    lineWidth: note.isPinned ? 1.0 : 0.75
                 )
         )
         .onTapGesture {
@@ -243,15 +251,15 @@ struct QuickNotesView: View {
     private var emptyNotesView: some View {
         VStack(spacing: 14) {
             Spacer()
-            Image(systemName: "note.text.badge.plus")
-                .font(.system(size: 42))
-                .foregroundStyle(Color.accentAmber)
+            Image(systemName: "note.text")
+                .font(.system(size: 36, weight: .medium))
+                .foregroundStyle(Color.inkSecondary)
 
-            Text("Instant Voice Notes")
-                .font(.title3.weight(.bold))
+            Text("Quick Voice Notes")
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Color.inkPrimary)
 
-            Text("Capture fleeting ideas hands-free. VoxFlow automatically cleans your speech, writes a title, and formats it in Markdown.")
+            Text("Capture ideas hands-free. VoxFlow cleans your speech, writes a title, and formats it in Markdown.")
                 .font(.subheadline)
                 .foregroundStyle(Color.inkSecondary)
                 .multilineTextAlignment(.center)
@@ -264,9 +272,10 @@ struct QuickNotesView: View {
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 22)
                     .padding(.vertical, 13)
-                    .background(Capsule().fill(Color.accentAmber))
-                    .foregroundStyle(.white)
+                    .background(Capsule().fill(Color.inkPrimary))
+                    .foregroundStyle(Color.canvasBackground)
             }
+            .buttonStyle(.plain)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -333,8 +342,7 @@ private struct QuickNoteCaptureSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    // Recording Studio Strip with VoiceStudioOrbButton & QuickLanguagePillBar
-                    VStack(spacing: 12) {
+                    VStack(spacing: 14) {
                         QuickLanguagePillBar(
                             selectedLanguageCode: store.settings.languageCode,
                             compact: true
@@ -350,23 +358,29 @@ private struct QuickNoteCaptureSheet: View {
                                 isRecording: speechService.isRecording,
                                 isProcessing: speechService.isProcessing,
                                 audioLevel: speechService.audioLevel,
-                                size: 70
+                                size: 66
                             ) {
                                 toggleRecording()
                             }
 
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 6) {
                                 Text(
                                     speechService.isRecording
-                                        ? "Recording Voice Note…"
-                                        : (speechService.isProcessing ? "Polishing your note…" : "Tap the orb to capture your thought")
+                                        ? "Listening…"
+                                        : (speechService.isProcessing ? "Polishing note…" : "Tap to dictate your note")
                                 )
-                                .font(.subheadline.weight(.semibold))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(Color.inkPrimary)
 
-                                LiveWaveformView(samples: speechService.waveformSamples, isRecording: speechService.isRecording)
-                                    .frame(height: 30)
+                                LiveWaveformView(
+                                    samples: speechService.waveformSamples,
+                                    isRecording: speechService.isRecording,
+                                    barCount: 22,
+                                    maxHeight: 26
+                                )
+                                .frame(height: 26)
                             }
+                            Spacer(minLength: 0)
                         }
 
                         if speechService.isRecording && !speechService.liveTranscript.isEmpty {
@@ -376,16 +390,9 @@ private struct QuickNoteCaptureSheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
-                        if let hint = speechService.statusHint, !hint.isEmpty {
-                            Text(hint)
-                                .font(.caption2)
-                                .foregroundStyle(Color.inkSecondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-
                         if let error = speechService.errorMessage, !error.isEmpty {
                             HStack(spacing: 8) {
-                                Label(error, systemImage: "exclamationmark.triangle.fill")
+                                Text(error)
                                     .font(.caption)
                                     .foregroundStyle(Color.recordingCoral)
                                 Spacer()
@@ -395,36 +402,42 @@ private struct QuickNoteCaptureSheet: View {
                                             UIApplication.shared.open(url)
                                         }
                                     }
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color.accentAmber)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.inkPrimary)
                                 }
                             }
                         }
                     }
-                    .padding(14)
+                    .padding(16)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(Color.surfaceCard)
                     )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                    )
 
-                    // Title
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("TITLE (AUTO-GENERATED)")
-                            .font(.caption2.weight(.bold))
+                        Text("Title")
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
-                        TextField("Auto-generated from your first sentence", text: $noteTitle)
+                        TextField("Auto-generated from first sentence", text: $noteTitle)
                             .padding(12)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(Color.surfaceCard)
                             )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                            )
                             .foregroundStyle(Color.inkPrimary)
                     }
 
-                    // Body
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("CLEANED NOTE")
-                            .font(.caption2.weight(.bold))
+                        Text("Note")
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
                         TextEditor(text: $noteBody)
                             .frame(minHeight: 150)
@@ -434,13 +447,16 @@ private struct QuickNoteCaptureSheet: View {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(Color.surfaceCard)
                             )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                            )
                             .foregroundStyle(Color.inkPrimary)
                     }
 
-                    // Tags
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("TAGS")
-                            .font(.caption2.weight(.bold))
+                        Text("Tags")
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
 
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -455,13 +471,17 @@ private struct QuickNoteCaptureSheet: View {
                                         }
                                     } label: {
                                         Text("#\(tag)")
-                                            .font(.caption.weight(.semibold))
+                                            .font(.caption.weight(.medium))
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
                                             .background(
-                                                Capsule().fill(isSelected ? Color.accentAmber : Color.surfaceCard)
+                                                Capsule().fill(isSelected ? Color.inkPrimary : Color.surfaceCard)
                                             )
-                                            .foregroundStyle(isSelected ? .white : Color.inkSecondary)
+                                            .overlay(
+                                                Capsule()
+                                                    .strokeBorder(Color.inkSecondary.opacity(isSelected ? 0 : 0.12), lineWidth: 0.75)
+                                            )
+                                            .foregroundStyle(isSelected ? Color.canvasBackground : Color.inkSecondary)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -483,8 +503,8 @@ private struct QuickNoteCaptureSheet: View {
                                 }
                                 customTagInput = ""
                             }
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.accentAmber)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.inkPrimary)
                         }
                     }
                 }
@@ -648,7 +668,7 @@ private struct VoiceNoteDetailSheet: View {
                                 ForEach(note.tags, id: \.self) { tag in
                                     HStack(spacing: 4) {
                                         Text("#\(tag)")
-                                            .font(.caption.weight(.semibold))
+                                            .font(.caption.weight(.medium))
                                         Button {
                                             note.tags.removeAll { $0 == tag }
                                         } label: {
@@ -656,10 +676,10 @@ private struct VoiceNoteDetailSheet: View {
                                                 .font(.caption2)
                                         }
                                     }
-                                    .foregroundStyle(Color.accentAmber)
+                                    .foregroundStyle(Color.inkPrimary)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
-                                    .background(Capsule().fill(Color.accentAmber.opacity(0.14)))
+                                    .background(Capsule().fill(Color.surfaceElevated))
                                 }
                             }
                         }
@@ -680,7 +700,7 @@ private struct VoiceNoteDetailSheet: View {
 
                 Section {
                     Toggle("Pin to Top", isOn: $note.isPinned)
-                        .tint(Color.accentAmber)
+                        .tint(Color.inkPrimary)
 
                     Button {
                         UIPasteboard.general.string = markdownString
@@ -701,6 +721,7 @@ private struct VoiceNoteDetailSheet: View {
                     }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle("Edit Note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

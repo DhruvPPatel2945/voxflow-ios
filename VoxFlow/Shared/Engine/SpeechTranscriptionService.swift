@@ -177,6 +177,7 @@ public final class SpeechTranscriptionService: ObservableObject {
     private var didTriggerAutoStop: Bool = false
     private var finalResultContinuation: CheckedContinuation<String, Never>?
     private var hasFinishedRecognition: Bool = false
+    private var keepAudioSessionActiveOnStop: Bool = false
 
     /// High-frequency Hinglish & Gujlish vocabulary for `SFSpeechRecognizer` contextual biasing.
     private static let indicContextualVocabulary: [String] = [
@@ -246,6 +247,67 @@ public final class SpeechTranscriptionService: ObservableObject {
         return micGranted && speechGranted
     }
 
+    // MARK: - Audio Session Configuration
+
+    /// Configures `AVAudioSession` for speech dictation.
+    /// Pass `allowMixWithOthers: true` when called from `BackgroundDictationDaemon` so the
+    /// background audio session coexists cleanly with music/podcasts and remains alive after stop.
+    public func configureAudioSession(allowMixWithOthers: Bool = false) throws {
+        let session = AVAudioSession.sharedInstance()
+
+        #if compiler(>=6.2)
+        let bluetoothOption: AVAudioSession.CategoryOptions = .allowBluetoothHFP
+        #else
+        let bluetoothOption: AVAudioSession.CategoryOptions = .allowBluetooth
+        #endif
+
+        if allowMixWithOthers {
+            do {
+                try session.setCategory(
+                    .playAndRecord,
+                    mode: .spokenAudio,
+                    options: [.mixWithOthers, .defaultToSpeaker, bluetoothOption]
+                )
+                try session.setActive(true)
+            } catch {
+                do {
+                    try session.setCategory(
+                        .playAndRecord,
+                        mode: .default,
+                        options: [.mixWithOthers, .defaultToSpeaker]
+                    )
+                    try session.setActive(true)
+                } catch let fallbackError {
+                    let err = SpeechTranscriptionError.audioEngineFailed(fallbackError.localizedDescription)
+                    errorMessage = err.localizedDescription
+                    throw err
+                }
+            }
+        } else {
+            do {
+                try session.setCategory(
+                    .record,
+                    mode: .spokenAudio,
+                    options: [.duckOthers]
+                )
+                try session.setActive(true, options: .notifyOthersOnDeactivation)
+            } catch {
+                do {
+                    try session.setCategory(
+                        .playAndRecord,
+                        mode: .default,
+                        options: [.duckOthers, .defaultToSpeaker]
+                    )
+                    try session.setActive(true, options: .notifyOthersOnDeactivation)
+                } catch let fallbackError {
+                    let err = SpeechTranscriptionError.audioEngineFailed(fallbackError.localizedDescription)
+                    errorMessage = err.localizedDescription
+                    throw err
+                }
+            }
+        }
+    }
+
     // MARK: - Start Recording
 
     public func startRecording(
@@ -255,6 +317,7 @@ public final class SpeechTranscriptionService: ObservableObject {
         maxDurationSeconds: Double? = 300,
         contextualWords: [String] = [],
         preferOfflineOnly: Bool = false,
+        allowMixWithOthers: Bool = false,
         onAutoStop: (() -> Void)? = nil
     ) throws {
         if isRecording {
@@ -288,9 +351,10 @@ public final class SpeechTranscriptionService: ObservableObject {
         autoStopHandler = onAutoStop
         didTriggerAutoStop = false
         hasFinishedRecognition = false
+        keepAudioSessionActiveOnStop = allowMixWithOthers
 
         // Configure AVAudioSession with voice AGC enabled (.spokenAudio, never .measurement)
-        try configureAudioSessionForDictation()
+        try configureAudioSession(allowMixWithOthers: allowMixWithOthers)
 
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
@@ -347,6 +411,7 @@ public final class SpeechTranscriptionService: ObservableObject {
         self.audioTapBridge = bridge
 
         // Install tap with `format: nil` so AVAudioEngine always uses the live hardware format
+        // (essential for background audio mode & Bluetooth HFP route changes).
         inputNode.removeTap(onBus: 0)
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
             let level = bridge.process(buffer: buffer)
@@ -362,6 +427,9 @@ public final class SpeechTranscriptionService: ObservableObject {
         } catch {
             inputNode.removeTap(onBus: 0)
             bridge.detach()
+            self.audioEngine = nil
+            self.audioTapBridge = nil
+            self.recognitionRequest = nil
             let err = SpeechTranscriptionError.audioEngineFailed(error.localizedDescription)
             errorMessage = err.localizedDescription
             statusHint = nil
@@ -479,7 +547,7 @@ public final class SpeechTranscriptionService: ObservableObject {
         waveformSamples = Array(repeating: 0.08, count: 28)
         isProcessing = false
         statusHint = nil
-        deactivateAudioSession()
+        deactivateAudioSessionIfNeeded()
 
         return (finalTranscript, duration, savedFileName)
     }
@@ -509,35 +577,10 @@ public final class SpeechTranscriptionService: ObservableObject {
         audioLevel = 0.0
         waveformSamples = Array(repeating: 0.08, count: 28)
         elapsedSeconds = 0.0
-        deactivateAudioSession()
+        deactivateAudioSessionIfNeeded()
     }
 
     // MARK: - Private Helpers
-
-    private func configureAudioSessionForDictation() throws {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(
-                .record,
-                mode: .spokenAudio,
-                options: [.duckOthers]
-            )
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
-        } catch {
-            do {
-                try session.setCategory(
-                    .playAndRecord,
-                    mode: .default,
-                    options: [.duckOthers, .defaultToSpeaker]
-                )
-                try session.setActive(true, options: .notifyOthersOnDeactivation)
-            } catch let fallbackError {
-                let err = SpeechTranscriptionError.audioEngineFailed(fallbackError.localizedDescription)
-                errorMessage = err.localizedDescription
-                throw err
-            }
-        }
-    }
 
     private func resolveSpeechRecognizer(
         for languageCode: String
@@ -612,7 +655,7 @@ public final class SpeechTranscriptionService: ObservableObject {
     }
 
     private func updateAudioMeter(level: Float) {
-        // Smooth attack/decay for pleasing Studio Editorial waveform motion
+        // Smooth attack/decay for calm waveform motion
         let smoothed = audioLevel * 0.35 + level * 0.65
         audioLevel = smoothed
 
@@ -627,7 +670,7 @@ public final class SpeechTranscriptionService: ObservableObject {
 
     private func startElapsedTimer() {
         stopElapsedTimer()
-        durationTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isRecording, let start = self.recordingStartDate else { return }
                 let elapsed = Date().timeIntervalSince(start)
@@ -645,6 +688,8 @@ public final class SpeechTranscriptionService: ObservableObject {
                 }
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        durationTimer = timer
     }
 
     private func stopElapsedTimer() {
@@ -669,7 +714,8 @@ public final class SpeechTranscriptionService: ObservableObject {
         audioTapBridge = nil
     }
 
-    private func deactivateAudioSession() {
+    private func deactivateAudioSessionIfNeeded() {
+        guard !keepAudioSessionActiveOnStop else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

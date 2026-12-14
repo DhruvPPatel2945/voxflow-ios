@@ -2,26 +2,57 @@ import SwiftUI
 
 struct KeyboardRootView: View {
     @ObservedObject var viewModel: KeyboardSessionViewModel
-    @State private var pulseRecording = false
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var pulseRecordingDot = false
+
+    // MARK: - Native iOS Monochrome Surface Palette
+
+    private var keyboardSurface: Color {
+        if viewModel.mode == .qwerty {
+            return Color.adaptive(light: 0xD1D3D9, dark: 0x1C1C1E)
+        }
+        return Color.adaptive(light: 0xF2F2F7, dark: 0x1C1C1E)
+    }
+
+    private var primaryActionFill: Color {
+        colorScheme == .dark ? Color.white : Color(hex: 0x111113)
+    }
+
+    private var primaryActionInk: Color {
+        colorScheme == .dark ? Color(hex: 0x111113) : Color.white
+    }
+
+    private var subtleControlFill: Color {
+        colorScheme == .dark ? Color(hex: 0x2C2C2E) : Color(hex: 0xE5E5EA)
+    }
+
+    private var hairlineStroke: Color {
+        colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)
+    }
+
+    private var activeGreenDot: Color {
+        Color(hex: 0x30D158)
+    }
+
+    private var recordingRedDot: Color {
+        Color(hex: 0xFF3B30)
+    }
+
+    // MARK: - Body
 
     var body: some View {
         VStack(spacing: 0) {
-            flowBar
+            topMinimalBar
 
-            if viewModel.hasActiveBanner {
-                contextualBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            if let picker = viewModel.activePicker {
-                inlinePickerStrip(for: picker)
+            if viewModel.activePicker == .style {
+                inlineStylePicker
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             Group {
                 switch viewModel.mode {
                 case .voice:
-                    voiceStudioBody
+                    voiceCanvasBody
                 case .qwerty:
                     CompactQWERTYView(
                         needsInputModeSwitchKey: viewModel.needsInputModeSwitchKey,
@@ -35,803 +66,317 @@ struct KeyboardRootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(
-            LinearGradient(
-                colors: [
-                    VoxFlowTheme.canvasBackground,
-                    VoxFlowTheme.surfaceElevated.opacity(0.65)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+        .background(keyboardSurface)
         .onChange(of: viewModel.isRecording) { _, recording in
             if recording {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                    pulseRecording = true
+                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                    pulseRecordingDot = true
                 }
             } else {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    pulseRecording = false
+                withAnimation(.easeOut(duration: 0.18)) {
+                    pulseRecordingDot = false
                 }
             }
         }
     }
 
-    // MARK: - Top Flow Bar
+    // MARK: - Top Minimal Bar (38pt)
 
-    private var flowBar: some View {
-        HStack(spacing: 6) {
-            // Left controls: Globe + Voice/QWERTY Toggle + Style Preset Pill
-            HStack(spacing: 5) {
-                if viewModel.needsInputModeSwitchKey {
-                    Button {
-                        VoxFlowHaptics.light()
-                        viewModel.advanceToNextKeyboard()
-                    } label: {
-                        Image(systemName: "globe")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(VoxFlowTheme.inkPrimary)
-                            .frame(width: 30, height: 30)
-                            .background(studioCircleBackground)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Next Keyboard")
-                }
-
-                Button {
-                    viewModel.toggleMode()
-                } label: {
-                    Image(systemName: viewModel.mode == .voice ? "keyboard" : "waveform")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(VoxFlowTheme.inkPrimary)
-                        .frame(width: 30, height: 30)
-                        .background(studioCircleBackground)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(viewModel.mode == .voice ? "Switch to QWERTY" : "Switch to Voice Studio")
-
-                Button {
-                    viewModel.togglePicker(.style)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: viewModel.selectedStyle.iconName)
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(viewModel.selectedStyle.displayName)
-                            .font(.system(size: 12, weight: .semibold))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(
-                        viewModel.activePicker == .style ? .white : VoxFlowTheme.inkPrimary
-                    )
-                    .padding(.horizontal, 9)
-                    .frame(height: 30)
-                    .background(
-                        Capsule()
-                            .fill(
-                                viewModel.activePicker == .style
-                                    ? VoxFlowTheme.accentAmber
-                                    : VoxFlowTheme.surfaceElevated
-                            )
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(
-                                        viewModel.activePicker == .style
-                                            ? Color.white.opacity(0.25)
-                                            : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                        lineWidth: 0.75
-                                    )
-                            )
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Writing Style: \(viewModel.selectedStyle.displayName)")
-            }
-
-            Spacer(minLength: 4)
-
-            // Center: Live Recording Timer + Waveform OR All-Languages Picker Pill
-            centerFlowControl
-
-            Spacer(minLength: 4)
-
-            // Right: Undo + Error Retry Menu + Primary Mic/Checkmark Button
-            HStack(spacing: 5) {
-                if viewModel.lastInsertedText != nil && !viewModel.isRecording {
-                    Button {
-                        viewModel.undoLastDictation()
-                    } label: {
-                        Image(systemName: "arrow.uturn.backward")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(VoxFlowTheme.inkPrimary)
-                            .frame(width: 30, height: 30)
-                            .background(studioCircleBackground)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Undo Last Dictation")
-                }
-
-                if let errorMessage = viewModel.lastErrorMessage {
-                    Menu {
-                        Text(errorMessage)
-                        Button {
-                            viewModel.retryLastDictation()
-                        } label: {
-                            Label("Retry Dictation", systemImage: "arrow.clockwise")
-                        }
-                        Button {
-                            viewModel.openFallbackRecorder()
-                        } label: {
-                            Label("Dictate via VoxFlow App", systemImage: "arrow.up.forward.app")
-                        }
-                        Button(role: .destructive) {
-                            viewModel.dismissError()
-                        } label: {
-                            Label("Dismiss", systemImage: "xmark")
-                        }
-                    } label: {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(VoxFlowTheme.recordingCoral)
-                            .frame(width: 30, height: 30)
-                            .background(
-                                Circle()
-                                    .fill(VoxFlowTheme.recordingCoral.opacity(0.15))
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(VoxFlowTheme.recordingCoral.opacity(0.3), lineWidth: 0.75)
-                                    )
-                            )
-                    }
-                    .accessibilityLabel("Dictation Error Options")
-                }
-
-                primaryFlowActionButton
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 44)
-        .background(VoxFlowTheme.surfaceCard.opacity(0.94))
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(VoxFlowTheme.inkSecondary.opacity(0.14))
-                .frame(height: 0.5)
-        }
-    }
-
-    private var studioCircleBackground: some View {
-        Circle()
-            .fill(VoxFlowTheme.surfaceElevated)
-            .overlay(
-                Circle()
-                    .strokeBorder(VoxFlowTheme.inkSecondary.opacity(0.14), lineWidth: 0.75)
-            )
-    }
-
-    @ViewBuilder
-    private var centerFlowControl: some View {
-        if viewModel.isRecording {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(VoxFlowTheme.recordingCoral)
-                    .frame(width: 6, height: 6)
-                    .opacity(pulseRecording ? 0.35 : 1.0)
-
-                Text(viewModel.formattedElapsedTime)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(VoxFlowTheme.recordingCoral)
-                    .lineLimit(1)
-                    .fixedSize()
-
-                LiveWaveformView(
-                    samples: viewModel.transcriptionService.waveformSamples,
-                    isRecording: viewModel.isRecording,
-                    barCount: 8,
-                    maxHeight: 16
-                )
-                .frame(width: 40, height: 16)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
-            .background(
-                Capsule()
-                    .fill(VoxFlowTheme.recordingCoral.opacity(0.12))
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(VoxFlowTheme.recordingCoral.opacity(0.28), lineWidth: 0.75)
-                    )
-            )
-        } else if viewModel.isProcessing {
-            HStack(spacing: 6) {
-                ProgressView()
-                    .scaleEffect(0.7)
-                    .tint(VoxFlowTheme.accentAmber)
-                Text("Refining…")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(VoxFlowTheme.inkSecondary)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(
-                Capsule()
-                    .fill(VoxFlowTheme.surfaceElevated)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(VoxFlowTheme.inkSecondary.opacity(0.14), lineWidth: 0.75)
-                    )
-            )
-        } else {
-            Button {
-                viewModel.togglePicker(.language)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(viewModel.currentLanguage.flag)
-                        .font(.system(size: 13))
-                    Text(viewModel.currentLanguage.shortLabel)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(
-                            viewModel.activePicker == .language ? .white : VoxFlowTheme.inkSecondary
-                        )
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(
-                            viewModel.activePicker == .language ? .white.opacity(0.85) : VoxFlowTheme.inkSecondary.opacity(0.75)
-                        )
-                }
-                .padding(.horizontal, 8)
-                .frame(height: 28)
-                .background(
-                    Capsule()
-                        .fill(
-                            viewModel.activePicker == .language
-                                ? VoxFlowTheme.accentAmber
-                                : VoxFlowTheme.surfaceElevated
-                        )
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(
-                                    viewModel.activePicker == .language
-                                        ? Color.white.opacity(0.25)
-                                        : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                    lineWidth: 0.75
-                                )
-                        )
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("All Languages: \(viewModel.currentLanguage.name)")
-        }
-    }
-
-    private var primaryFlowActionButton: some View {
-        Button {
-            viewModel.handlePrimaryMicAction()
-        } label: {
-            ZStack {
-                if viewModel.isRecording {
-                    Circle()
-                        .fill(VoxFlowTheme.recordingCoral.opacity(0.26))
-                        .frame(width: 36, height: 36)
-                        .scaleEffect(pulseRecording ? 1.2 : 0.94)
-                }
-
-                Circle()
-                    .fill(primaryButtonGradient)
-                    .frame(width: 32, height: 32)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75)
-                    )
-                    .shadow(
-                        color: primaryButtonFill.opacity(viewModel.isRecording ? 0.35 : 0.22),
-                        radius: 4,
-                        y: 1
-                    )
-
-                if viewModel.isProcessing {
-                    ProgressView()
-                        .scaleEffect(0.72)
-                        .tint(.white)
-                } else {
-                    Image(systemName: viewModel.isRecording ? "checkmark" : "mic.fill")
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-            }
-            .frame(width: 36, height: 36)
-        }
-        .buttonStyle(.plain)
-        .disabled(viewModel.isProcessing)
-        .accessibilityLabel(viewModel.isRecording ? "Stop and Insert" : "Start Dictation")
-    }
-
-    private var primaryButtonFill: Color {
-        if viewModel.isRecording {
-            return VoxFlowTheme.recordingCoral
-        }
-        if viewModel.isProcessing {
-            return VoxFlowTheme.inkSecondary
-        }
-        return VoxFlowTheme.accentAmber
-    }
-
-    private var primaryButtonGradient: LinearGradient {
-        if viewModel.isRecording {
-            return LinearGradient(
-                colors: [VoxFlowTheme.recordingCoral, VoxFlowTheme.recordingCoral.opacity(0.84)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        if viewModel.isProcessing {
-            return LinearGradient(
-                colors: [VoxFlowTheme.inkSecondary, VoxFlowTheme.inkSecondary.opacity(0.86)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        return LinearGradient(
-            colors: [VoxFlowTheme.accentAmber, Color(hex: 0xEA580C)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    // MARK: - Contextual Alert Banners
-
-    @ViewBuilder
-    private var contextualBanner: some View {
-        if !viewModel.hasFullAccess {
-            bannerRow(
-                icon: "lock.open.fill",
-                tint: VoxFlowTheme.accentAmber,
-                message: "Enable Full Access in Settings to dictate",
-                actionTitle: "Open App"
-            ) {
-                viewModel.openMainAppSettings()
-            }
-        } else if !viewModel.hasMicrophonePermission && !viewModel.hasSpeechPermission {
-            bannerRow(
-                icon: "mic.slash.fill",
-                tint: VoxFlowTheme.recordingCoral,
-                message: "Enable Mic & Speech Recognition to dictate",
-                actionTitle: "Enable"
-            ) {
-                viewModel.openMainAppPermissions()
-            }
-        } else if !viewModel.hasMicrophonePermission {
-            bannerRow(
-                icon: "mic.slash.fill",
-                tint: VoxFlowTheme.recordingCoral,
-                message: "Enable Microphone access to dictate",
-                actionTitle: "Enable Mic"
-            ) {
-                viewModel.openMainAppPermissions()
-            }
-        } else if !viewModel.hasSpeechPermission {
-            bannerRow(
-                icon: "waveform.slash",
-                tint: VoxFlowTheme.recordingCoral,
-                message: "Enable Speech Recognition to dictate",
-                actionTitle: "Enable Speech"
-            ) {
-                viewModel.openMainAppPermissions()
-            }
-        } else if viewModel.isNotetakerConflict {
-            bannerRow(
-                icon: "waveform.badge.exclamationmark",
-                tint: VoxFlowTheme.recordingCoral,
-                message: "Notetaker is recording — Stop to dictate",
-                actionTitle: "Stop"
-            ) {
-                viewModel.stopNotetakerConflict()
-            }
-        } else if viewModel.showAudioSessionFallback {
-            bannerRow(
-                icon: "arrow.up.forward.app.fill",
-                tint: VoxFlowTheme.accentAmber,
-                message: "Audio restricted here — Dictate via VoxFlow App",
-                actionTitle: "Dictate in App"
-            ) {
-                viewModel.openFallbackRecorder()
-            }
-        }
-    }
-
-    private func bannerRow(
-        icon: String,
-        tint: Color,
-        message: String,
-        actionTitle: String,
-        action: @escaping () -> Void
-    ) -> some View {
+    private var topMinimalBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(tint)
-
-            Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(VoxFlowTheme.inkPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-
-            Spacer(minLength: 4)
-
-            Button(action: action) {
-                Text(actionTitle)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(tint))
+            // Left: Voice <-> QWERTY toggle + compact text-only EN · Hinglish · Gujlish bar
+            Button {
+                viewModel.toggleMode()
+            } label: {
+                Image(systemName: viewModel.mode == .voice ? "keyboard" : "waveform")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(VoxFlowTheme.inkSecondary)
+                    .frame(width: 30, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(tint.opacity(0.12))
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(tint.opacity(0.2))
-                .frame(height: 0.5)
-        }
-    }
+            .accessibilityLabel(viewModel.mode == .voice ? "Switch to QWERTY" : "Switch to Voice")
 
-    // MARK: - Inline Pickers
-
-    private func inlinePickerStrip(for picker: KeyboardInlinePicker) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                switch picker {
-                case .style:
-                    ForEach(WritingStylePreset.allCases) { preset in
-                        let isSelected = preset == viewModel.selectedStyle
-                        Button {
-                            viewModel.selectStyle(preset)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: preset.iconName)
-                                    .font(.system(size: 11, weight: .semibold))
-                                Text(preset.displayName)
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .foregroundStyle(isSelected ? .white : VoxFlowTheme.inkPrimary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected ? VoxFlowTheme.accentAmber : VoxFlowTheme.surfaceCard)
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(
-                                                isSelected
-                                                    ? Color.white.opacity(0.24)
-                                                    : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                                lineWidth: 0.75
-                                            )
-                                    )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                case .language:
-                    ForEach(LanguageOption.supportedLanguages) { lang in
-                        let isSelected = lang.id == viewModel.selectedLanguageCode
-                        Button {
-                            viewModel.selectLanguage(lang)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(lang.flag)
-                                    .font(.system(size: 13))
-                                Text(lang.name)
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .foregroundStyle(isSelected ? .white : VoxFlowTheme.inkPrimary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected ? VoxFlowTheme.accentAmber : VoxFlowTheme.surfaceCard)
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(
-                                                isSelected
-                                                    ? Color.white.opacity(0.24)
-                                                    : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                                lineWidth: 0.75
-                                            )
-                                    )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-        }
-        .background(VoxFlowTheme.surfaceElevated.opacity(0.9))
-    }
-
-    // MARK: - Voice Studio Body
-
-    private var voiceStudioBody: some View {
-        VStack(spacing: 8) {
-            // 1-Tap English / Hinglish / Gujlish Quick Switcher Bar directly below Flow Bar
             QuickLanguagePillBar(
                 selectedLanguageCode: viewModel.selectedLanguageCode,
                 compact: true
             ) { language in
                 viewModel.selectLanguage(language)
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 7)
 
-            // Live Streaming Transcript Studio Surface Card
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    // Whisper Boost Badge
-                    Button {
-                        viewModel.toggleWhisperBoost()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "ear.and.waveform")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(viewModel.whisperBoostEnabled ? "Whisper On" : "Whisper")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundStyle(
-                            viewModel.whisperBoostEnabled ? .white : VoxFlowTheme.inkSecondary
-                        )
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    viewModel.whisperBoostEnabled
-                                        ? VoxFlowTheme.accentAmber
-                                        : VoxFlowTheme.surfaceElevated
-                                )
-                        )
-                    }
-                    .buttonStyle(.plain)
+            Spacer(minLength: 4)
 
-                    if let toast = viewModel.statusToast {
-                        Text(toast)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(VoxFlowTheme.successSage)
+            // Right: Optional Undo + Style Pill (+ Compact Mic in QWERTY mode)
+            if viewModel.lastInsertedText != nil && !viewModel.isRecording && !viewModel.isProcessing && viewModel.mode == .voice {
+                Button {
+                    viewModel.undoLastDictation()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(VoxFlowTheme.inkSecondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Undo last insertion")
+            }
+
+            if viewModel.mode == .voice {
+                Button {
+                    viewModel.toggleStylePicker()
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(viewModel.selectedStyle.displayName)
+                            .font(.system(size: 12, weight: .medium))
                             .lineLimit(1)
-                            .transition(.opacity)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .rotationEffect(.degrees(viewModel.activePicker == .style ? 180 : 0))
                     }
-
-                    Spacer(minLength: 4)
-
-                    if viewModel.isRecording {
-                        LiveWaveformView(
-                            samples: viewModel.transcriptionService.waveformSamples,
-                            isRecording: true,
-                            barCount: 14,
-                            maxHeight: 16
-                        )
-                        .frame(width: 68, height: 16)
-                    } else {
-                        Text(viewModel.engineModeBadgeLabel)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(VoxFlowTheme.inkSecondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(VoxFlowTheme.surfaceElevated))
-                    }
-                }
-
-                transcriptPreviewContent
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-            }
-            .padding(11)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(VoxFlowTheme.surfaceCard.opacity(0.96))
-                    .shadow(
-                        color: (viewModel.isRecording ? VoxFlowTheme.recordingCoral : Color.black).opacity(viewModel.isRecording ? 0.12 : 0.05),
-                        radius: viewModel.isRecording ? 8 : 4,
-                        y: 2
+                    .foregroundStyle(
+                        viewModel.activePicker == .style ? primaryActionInk : VoxFlowTheme.inkSecondary
                     )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(
-                                viewModel.isRecording
-                                    ? VoxFlowTheme.recordingCoral.opacity(0.5)
-                                    : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                lineWidth: viewModel.isRecording ? 1.25 : 0.85
-                            )
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(viewModel.activePicker == .style ? primaryActionFill : subtleControlFill)
                     )
-            )
-            .padding(.horizontal, 10)
-
-            // Quick Snippet Chips
-            if !viewModel.store.snippets.isEmpty && viewModel.recentAppDictationToPaste == nil {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(viewModel.store.snippets.prefix(10)) { snippet in
-                            Button {
-                                viewModel.insertSnippet(snippet)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "bolt.fill")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(VoxFlowTheme.accentAmber)
-                                    Text(snippet.triggerPhrase)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(VoxFlowTheme.inkPrimary)
-                                        .lineLimit(1)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(
-                                    Capsule()
-                                        .fill(VoxFlowTheme.surfaceCard)
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(VoxFlowTheme.inkSecondary.opacity(0.15), lineWidth: 0.75)
-                                        )
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 10)
                 }
-                .frame(height: 28)
-            }
-
-            // 1-Tap Host-App Handoff Auto-Paste Chip right above the mic button
-            if let recentItem = viewModel.recentAppDictationToPaste {
-                recentAppDictationPasteChip(item: recentItem)
-                    .padding(.horizontal, 10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Bottom Ergonomic Studio Controls
-            HStack(spacing: 10) {
-                // Left secondary control: Cancel while recording, Backspace while idle
-                if viewModel.isRecording {
-                    Button {
-                        viewModel.cancelDictation()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(VoxFlowTheme.inkPrimary)
-                            .frame(width: 48, height: 46)
-                            .background(studioSecondaryKeyBackground)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Cancel Dictation")
-                } else {
-                    Button {
-                        VoxFlowHaptics.light()
-                        viewModel.deleteBackward()
-                    } label: {
-                        Image(systemName: "delete.left")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(VoxFlowTheme.inkPrimary)
-                            .frame(width: 48, height: 46)
-                            .background(studioSecondaryKeyBackground)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Backspace")
-                }
-
-                // Large Primary Ergonomic Tap-to-Dictate / Tap-to-Insert Studio Button
+                .buttonStyle(.plain)
+                .accessibilityLabel("Writing style: \(viewModel.selectedStyle.displayName)")
+            } else {
+                // QWERTY mode: compact monochrome Mic button on right
                 Button {
                     viewModel.handlePrimaryMicAction()
                 } label: {
-                    HStack(spacing: 8) {
-                        if viewModel.isProcessing {
-                            ProgressView()
-                                .tint(.white)
-                                .scaleEffect(0.85)
-                            Text("Refining…")
-                                .font(.system(size: 15, weight: .semibold))
-                        } else if viewModel.isRecording {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                            Text("Tap to Insert")
-                                .font(.system(size: 15, weight: .semibold))
-                        } else {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                            Text("Tap to Dictate")
-                                .font(.system(size: 15, weight: .semibold))
+                    ZStack(alignment: .topTrailing) {
+                        Circle()
+                            .fill(primaryActionFill)
+                            .frame(width: 28, height: 28)
+                            .overlay(
+                                Image(systemName: "mic.fill")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(primaryActionInk)
+                            )
+
+                        if viewModel.isFlowSessionActive {
+                            Circle()
+                                .fill(activeGreenDot)
+                                .frame(width: 7, height: 7)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(keyboardSurface, lineWidth: 1.2)
+                                )
+                                .offset(x: 1, y: -1)
                         }
                     }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(primaryButtonGradient)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.85)
-                            )
-                            .shadow(
-                                color: primaryButtonFill.opacity(viewModel.isRecording ? 0.36 : 0.24),
-                                radius: viewModel.isRecording ? 10 : 5,
-                                x: 0,
-                                y: 2
-                            )
-                    )
-                    .scaleEffect(viewModel.isRecording && pulseRecording ? 1.016 : 1.0)
                 }
                 .buttonStyle(.plain)
-                .disabled(viewModel.isProcessing)
-                .accessibilityLabel(viewModel.isRecording ? "Stop recording and insert text" : "Tap to dictate")
-
-                // Right secondary control: Return key
-                Button {
-                    VoxFlowHaptics.light()
-                    viewModel.insertNewLine()
-                } label: {
-                    Image(systemName: "return")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(VoxFlowTheme.inkPrimary)
-                        .frame(width: 48, height: 46)
-                        .background(studioSecondaryKeyBackground)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Return")
+                .accessibilityLabel("Start voice dictation")
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 10)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 38)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(hairlineStroke)
+                .frame(height: 0.5)
         }
     }
 
-    private var studioSecondaryKeyBackground: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(VoxFlowTheme.surfaceCard)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(VoxFlowTheme.inkSecondary.opacity(0.15), lineWidth: 0.75)
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 1, x: 0, y: 1)
+    // MARK: - Inline Style Picker (Monochrome)
+
+    private var inlineStylePicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(WritingStylePreset.allCases) { preset in
+                    let isSelected = preset == viewModel.selectedStyle
+                    Button {
+                        viewModel.selectStyle(preset)
+                    } label: {
+                        Text(preset.displayName)
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? primaryActionInk : VoxFlowTheme.inkPrimary)
+                            .padding(.horizontal, 11)
+                            .frame(height: 28)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(isSelected ? primaryActionFill : subtleControlFill)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+        }
+        .frame(height: 40)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(hairlineStroke)
+                .frame(height: 0.5)
+        }
     }
 
-    private func recentAppDictationPasteChip(item: DictationItem) -> some View {
+    // MARK: - Voice Open Canvas
+
+    private var voiceCanvasBody: some View {
+        VStack(spacing: 0) {
+            if viewModel.isRecording {
+                recordingCanvas
+            } else if viewModel.isProcessing {
+                processingCanvas
+            } else {
+                idleCanvas
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Idle State (Wispr Flow Minimalist Canvas)
+
+    private var idleCanvas: some View {
+        VStack(spacing: 0) {
+            // Optional single sleek paste pill when returning from in-app dictation
+            if let recentItem = viewModel.recentAppDictationToPaste {
+                recentPastePill(item: recentItem)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            Spacer(minLength: 10)
+
+            // Centered Monochrome Mic Button (64x64)
+            Button {
+                viewModel.handlePrimaryMicAction()
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Circle()
+                        .fill(primaryActionFill)
+                        .frame(width: 64, height: 64)
+                        .shadow(
+                            color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.14),
+                            radius: 10,
+                            x: 0,
+                            y: 4
+                        )
+                        .overlay(
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 24, weight: .medium))
+                                .foregroundStyle(primaryActionInk)
+                        )
+
+                    if viewModel.isFlowSessionActive && viewModel.hasFullAccess && viewModel.hasMicrophonePermission && viewModel.hasSpeechPermission && !viewModel.isNotetakerConflict {
+                        Circle()
+                            .fill(activeGreenDot)
+                            .frame(width: 11, height: 11)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(keyboardSurface, lineWidth: 2)
+                            )
+                            .offset(x: -2, y: 2)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(viewModel.isFlowSessionActive ? "Tap to speak" : "Tap to start Flow")
+
+            // Quiet caption or single crisp action capsule for missing setup
+            idleStatusFooter
+                .padding(.top, 12)
+
+            Spacer(minLength: 8)
+
+            // Bottom subtle utility row
+            bottomUtilityRow
+        }
+    }
+
+    @ViewBuilder
+    private var idleStatusFooter: some View {
+        if !viewModel.hasFullAccess {
+            Button {
+                viewModel.openMainAppSettings()
+            } label: {
+                Text("Enable Full Access")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(VoxFlowTheme.inkPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(subtleControlFill)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(hairlineStroke, lineWidth: 0.75)
+                            )
+                    )
+            }
+            .buttonStyle(.plain)
+        } else if !viewModel.hasMicrophonePermission || !viewModel.hasSpeechPermission {
+            Button {
+                viewModel.openMainAppPermissions()
+            } label: {
+                Text("Allow Microphone")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(VoxFlowTheme.inkPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(subtleControlFill)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(hairlineStroke, lineWidth: 0.75)
+                            )
+                    )
+            }
+            .buttonStyle(.plain)
+        } else if viewModel.isNotetakerConflict {
+            Button {
+                viewModel.stopNotetakerConflict()
+            } label: {
+                Text("Stop Notetaker")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(VoxFlowTheme.inkPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(subtleControlFill)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(hairlineStroke, lineWidth: 0.75)
+                            )
+                    )
+            }
+            .buttonStyle(.plain)
+        } else if let toast = viewModel.statusToast {
+            Text(toast)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(VoxFlowTheme.inkSecondary)
+                .lineLimit(1)
+                .transition(.opacity)
+        } else {
+            Text(viewModel.isFlowSessionActive ? "Tap to speak" : "Tap to start Flow")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(VoxFlowTheme.inkSecondary)
+        }
+    }
+
+    private func recentPastePill(item: DictationItem) -> some View {
         HStack(spacing: 6) {
             Button {
                 viewModel.pasteRecentAppDictation()
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "doc.on.clipboard.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(VoxFlowTheme.successSage)
-
-                    Text("Paste: \(item.cleanedText)")
-                        .font(.system(size: 12, weight: .semibold))
+                    Text("Paste \"\(item.cleanedText)\"")
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(VoxFlowTheme.inkPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-
-                    Spacer(minLength: 4)
-
-                    Text("Insert")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [VoxFlowTheme.successSage, VoxFlowTheme.accentAmber],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                        )
                 }
                 .contentShape(Rectangle())
             }
@@ -841,72 +386,206 @@ struct KeyboardRootView: View {
                 viewModel.dismissRecentAppDictation()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(VoxFlowTheme.inkSecondary)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(VoxFlowTheme.surfaceElevated))
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss recent dictation")
+            .accessibilityLabel("Dismiss paste suggestion")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(height: 30)
         .background(
-            Capsule()
-                .fill(VoxFlowTheme.successSage.opacity(0.13))
+            Capsule(style: .continuous)
+                .fill(subtleControlFill)
                 .overlay(
-                    Capsule()
-                        .strokeBorder(VoxFlowTheme.successSage.opacity(0.36), lineWidth: 0.9)
+                    Capsule(style: .continuous)
+                        .strokeBorder(hairlineStroke, lineWidth: 0.75)
                 )
         )
     }
 
-    @ViewBuilder
-    private var transcriptPreviewContent: some View {
-        if viewModel.isRecording {
-            let live = viewModel.transcriptionService.liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-            if live.isEmpty {
-                HStack(spacing: 8) {
-                    Text("Listening in \(viewModel.currentLanguage.name)…")
-                        .font(.system(size: 14, weight: .regular))
-                        .foregroundStyle(VoxFlowTheme.inkSecondary)
-                    Spacer()
-                }
-            } else {
+    // MARK: - Recording State
+
+    private var recordingCanvas: some View {
+        VStack(spacing: 0) {
+            // Upper area: live streaming spoken words (15pt SF Pro, auto-scrolling)
+            ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
-                    Text(live)
-                        .font(.system(size: 14, weight: .regular))
+                    let trimmed = viewModel.liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if trimmed.isEmpty {
+                            Text("Listening...")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundStyle(VoxFlowTheme.inkSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Text(trimmed)
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundStyle(VoxFlowTheme.inkPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        Color.clear
+                            .frame(height: 1)
+                            .id("transcript-bottom")
+                    }
+                }
+                .onChange(of: viewModel.liveTranscript) { _, _ in
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: 74)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+
+            Spacer(minLength: 6)
+
+            // Center: minimalist monochrome waveform + subtle elapsed timer
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(recordingRedDot)
+                    .frame(width: 6, height: 6)
+                    .opacity(pulseRecordingDot ? 0.35 : 1.0)
+
+                LiveWaveformView(
+                    samples: viewModel.waveformSamples,
+                    isRecording: true,
+                    barCount: 22,
+                    maxHeight: 24
+                )
+                .frame(height: 24)
+
+                Text(viewModel.formattedElapsedTime)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(VoxFlowTheme.inkSecondary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 16)
+
+            Spacer(minLength: 10)
+
+            // Bottom row: circular Cancel (xmark) on left + solid monochrome Done (checkmark) pill on right
+            HStack {
+                Button {
+                    viewModel.cancelDictation()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(VoxFlowTheme.inkPrimary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Circle()
+                                .fill(subtleControlFill)
+                        )
                 }
-                .frame(maxHeight: 54)
-            }
-        } else if viewModel.isProcessing {
-            Text("Polishing in \(viewModel.currentLanguage.shortLabel) (\(viewModel.selectedStyle.displayName) style)…")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(VoxFlowTheme.inkSecondary)
-        } else if let error = viewModel.lastErrorMessage {
-            HStack(spacing: 8) {
-                Text(error)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(VoxFlowTheme.recordingCoral)
-                    .lineLimit(2)
-                Spacer(minLength: 4)
-                Button("Retry") {
-                    viewModel.retryLastDictation()
-                }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(VoxFlowTheme.recordingCoral))
                 .buttonStyle(.plain)
+                .accessibilityLabel("Cancel dictation")
+
+                Spacer()
+
+                Button {
+                    viewModel.stopAndInsertDictation()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Done")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundStyle(primaryActionInk)
+                    .padding(.horizontal, 18)
+                    .frame(height: 40)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(primaryActionFill)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Done and insert text")
             }
-        } else {
-            Text("Speak naturally in \(viewModel.currentLanguage.name) — VoxFlow removes fillers, fixes self-corrections, and formats cleanly.")
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+        }
+    }
+
+    // MARK: - Processing State
+
+    private var processingCanvas: some View {
+        VStack(spacing: 10) {
+            Spacer()
+
+            ProgressView()
+                .tint(VoxFlowTheme.inkSecondary)
+                .scaleEffect(1.0)
+
+            Text("Polishing...")
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(VoxFlowTheme.inkSecondary)
-                .lineLimit(2)
+
+            Spacer()
+
+            bottomUtilityRow
         }
+    }
+
+    // MARK: - Bottom Subtle Utility Row (Voice Mode)
+
+    private var bottomUtilityRow: some View {
+        HStack(spacing: 10) {
+            if viewModel.needsInputModeSwitchKey {
+                Button {
+                    VoxFlowHaptics.light()
+                    viewModel.advanceToNextKeyboard()
+                } label: {
+                    Image(systemName: "globe")
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(VoxFlowTheme.inkSecondary)
+                        .frame(width: 40, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Next keyboard")
+            }
+
+            Spacer()
+
+            Button {
+                VoxFlowHaptics.light()
+                viewModel.deleteBackward()
+            } label: {
+                Image(systemName: "delete.left")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(VoxFlowTheme.inkSecondary)
+                    .frame(width: 44, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(subtleControlFill.opacity(0.65))
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete")
+
+            Button {
+                VoxFlowHaptics.light()
+                viewModel.insertNewLine()
+            } label: {
+                Image(systemName: "return")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(VoxFlowTheme.inkSecondary)
+                    .frame(width: 44, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(subtleControlFill.opacity(0.65))
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Return")
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
     }
 }

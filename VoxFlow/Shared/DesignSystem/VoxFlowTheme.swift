@@ -1,38 +1,48 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Tactile Studio Editorial Color Tokens
+// MARK: - Wispr Flow Monochrome Apple-Native Color Tokens
 
 public extension Color {
-    /// Light `#F8F7F4` / Dark `#0F1115`
-    static let canvasBackground = Color.adaptive(light: 0xF8F7F4, dark: 0x0F1115)
+    /// Light `#F5F5F7` / Dark `#111113`
+    static let canvasBackground = Color.adaptive(light: 0xF5F5F7, dark: 0x111113)
 
-    /// Light `#FFFFFF` / Dark `#181B22`
-    static let surfaceCard = Color.adaptive(light: 0xFFFFFF, dark: 0x181B22)
+    /// Light `#FFFFFF` / Dark `#1C1C1E`
+    static let surfaceCard = Color.adaptive(light: 0xFFFFFF, dark: 0x1C1C1E)
 
-    /// Light `#F1EFEA` / Dark `#222630`
-    static let surfaceElevated = Color.adaptive(light: 0xF1EFEA, dark: 0x222630)
+    /// Light `#ECECEF` / Dark `#2C2C2E`
+    static let surfaceElevated = Color.adaptive(light: 0xECECEF, dark: 0x2C2C2E)
 
-    /// Light `#111318` / Dark `#F5F6F8`
-    static let inkPrimary = Color.adaptive(light: 0x111318, dark: 0xF5F6F8)
+    /// Light `#111113` / Dark `#F5F5F7`
+    static let inkPrimary = Color.adaptive(light: 0x111113, dark: 0xF5F5F7)
 
-    /// Light `#5A6070` / Dark `#9CA3AF`
-    static let inkSecondary = Color.adaptive(light: 0x5A6070, dark: 0x9CA3AF)
+    /// Light `#6E6E73` / Dark `#8E8E93`
+    static let inkSecondary = Color.adaptive(light: 0x6E6E73, dark: 0x8E8E93)
 
-    /// Signal Amber `#F59E0B`
-    static let accentAmber = Color(hex: 0xF59E0B)
+    /// Primary monochrome action tint: Light `#111113` / Dark `#F5F5F7`
+    static let accentAmber = Color.adaptive(light: 0x111113, dark: 0xF5F5F7)
 
-    /// Studio Coral `#EF4444`
-    static let recordingCoral = Color(hex: 0xEF4444)
+    /// Foreground label/icon color on primary monochrome action fills: Light `#FFFFFF` / Dark `#111113`
+    static let accentForeground = Color(light: 0xFFFFFF, dark: 0x111113)
 
-    /// Success Sage `#10B981`
-    static let successSage = Color(hex: 0x10B981)
+    /// Subtle hairline border: Light `rgba(0,0,0,0.09)` / Dark `rgba(255,255,255,0.09)`
+    static let hairlineBorder = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.09)
+
+    /// iOS system red `#FF3B30` — used ONLY for active recording indicators
+    static let recordingCoral = Color(hex: 0xFF3B30)
+
+    /// iOS system green `#30D158` — used ONLY for active/connected status dots
+    static let successSage = Color(hex: 0x30D158)
 
     init(hex: UInt32, alpha: Double = 1.0) {
         let r = Double((hex >> 16) & 0xFF) / 255.0
         let g = Double((hex >> 8) & 0xFF) / 255.0
         let b = Double(hex & 0xFF) / 255.0
         self.init(.sRGB, red: r, green: g, blue: b, opacity: alpha)
+    }
+
+    init(light: UInt32, dark: UInt32) {
+        self = Color.adaptive(light: light, dark: dark)
     }
 
     static func adaptive(light: UInt32, dark: UInt32) -> Color {
@@ -60,17 +70,19 @@ public enum VoxFlowTheme {
     public static let inkPrimary: Color = .inkPrimary
     public static let inkSecondary: Color = .inkSecondary
     public static let accentAmber: Color = .accentAmber
+    public static let accentForeground: Color = .accentForeground
+    public static let hairlineBorder: Color = .hairlineBorder
     public static let recordingCoral: Color = .recordingCoral
     public static let successSage: Color = .successSage
 
-    public static let springAnimation = Animation.spring(response: 0.32, dampingFraction: 0.78)
-    public static let quickSpring = Animation.spring(response: 0.22, dampingFraction: 0.82)
+    public static let springAnimation = Animation.spring(response: 0.30, dampingFraction: 0.82)
+    public static let quickSpring = Animation.spring(response: 0.22, dampingFraction: 0.86)
 
     public enum Typography {
-        public static let displayTitle = Font.system(.largeTitle, design: .rounded).weight(.bold)
-        public static let pageTitle = Font.system(.title2, design: .rounded).weight(.bold)
-        public static let sectionHeader = Font.system(.headline, design: .rounded).weight(.semibold)
-        public static let cardTitle = Font.system(.subheadline, design: .rounded).weight(.semibold)
+        public static let displayTitle = Font.system(.largeTitle, design: .default).weight(.bold)
+        public static let pageTitle = Font.system(.title2, design: .default).weight(.semibold)
+        public static let sectionHeader = Font.system(.headline, design: .default).weight(.semibold)
+        public static let cardTitle = Font.system(.subheadline, design: .default).weight(.semibold)
         public static let body = Font.system(.body, design: .default)
         public static let bodySecondary = Font.system(.subheadline, design: .default)
         public static let caption = Font.system(.caption, design: .default).weight(.medium)
@@ -114,9 +126,11 @@ public enum VoxFlowHaptics {
     }
 }
 
-// MARK: - Liquid Studio Card Surface Modifier
+// MARK: - Flat Apple-Native Card Surface Modifier
 
 public struct VoxFlowCardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
     public var padding: CGFloat
     public var cornerRadius: CGFloat
     public var elevated: Bool
@@ -136,23 +150,15 @@ public struct VoxFlowCardModifier: ViewModifier {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(elevated ? 0.16 : 0.22),
-                                Color.inkSecondary.opacity(0.14)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.75
-                    )
+                    .strokeBorder(Color.hairlineBorder, lineWidth: 0.5)
             )
             .shadow(
-                color: Color.black.opacity(elevated ? 0.08 : 0.05),
-                radius: elevated ? 12 : 8,
+                color: colorScheme == .light
+                    ? Color.black.opacity(elevated ? 0.06 : 0.04)
+                    : Color.clear,
+                radius: elevated ? 10 : 6,
                 x: 0,
-                y: elevated ? 5 : 3
+                y: elevated ? 4 : 2
             )
     }
 }
@@ -167,13 +173,15 @@ public extension View {
     }
 }
 
-// MARK: - Live Waveform View (24-Bar Signal Amber / Studio Coral)
+// MARK: - Live Waveform View (Minimalist Monochrome Capsules)
 
 public struct LiveWaveformView: View {
     public var samples: [CGFloat]
     public var isRecording: Bool
     public var barCount: Int
     public var maxHeight: CGFloat
+
+    @State private var idleBreath: Bool = false
 
     public init(
         samples: [CGFloat],
@@ -190,12 +198,12 @@ public struct LiveWaveformView: View {
     private var normalizedBars: [CGFloat] {
         let target = max(1, barCount)
         if samples.isEmpty {
-            return Array(repeating: 0.12, count: target)
+            return Array(repeating: 0.14, count: target)
         }
         if samples.count >= target {
             return Array(samples.suffix(target))
         }
-        let padding = Array(repeating: CGFloat(0.1), count: target - samples.count)
+        let padding = Array(repeating: CGFloat(0.12), count: target - samples.count)
         return padding + samples
     }
 
@@ -203,33 +211,39 @@ public struct LiveWaveformView: View {
         HStack(alignment: .center, spacing: 3) {
             ForEach(Array(normalizedBars.enumerated()), id: \.offset) { index, value in
                 let clamped = max(0.12, min(1.0, value))
-                let barColor = barFillColor(at: index, level: clamped)
+                let idleScale: CGFloat = isRecording ? 1.0 : (idleBreath ? 1.15 : 0.85)
+                let barHeight = max(4, clamped * maxHeight * idleScale)
+
                 Capsule(style: .continuous)
-                    .fill(barColor)
-                    .frame(width: 3, height: max(4, clamped * maxHeight))
+                    .fill(barFillColor(level: clamped, index: index))
+                    .frame(width: 2.75, height: min(maxHeight, barHeight))
                     .animation(VoxFlowTheme.quickSpring, value: clamped)
             }
         }
         .frame(height: maxHeight)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {
+                idleBreath = true
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isRecording ? "Live voice waveform active" : "Voice waveform idle")
     }
 
-    private func barFillColor(at index: Int, level: CGFloat) -> Color {
+    private func barFillColor(level: CGFloat, index: Int) -> Color {
         guard isRecording else {
-            return Color.inkSecondary.opacity(0.32)
+            return Color.inkSecondary.opacity(0.28)
         }
-        if level > 0.72 {
-            return Color.recordingCoral
-        }
-        let progress = Double(index) / Double(max(1, barCount - 1))
-        return progress > 0.65 ? Color.recordingCoral.opacity(0.9) : Color.accentAmber
+        let intensity = 0.55 + Double(level) * 0.45
+        return Color.inkPrimary.opacity(min(1.0, intensity))
     }
 }
 
-// MARK: - Recording Pulse Button
+// MARK: - Recording Pulse Button (Monochrome Idle / Soft Red Recording)
 
 public struct RecordingPulseButton: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     public var isRecording: Bool
     public var isProcessing: Bool
     public var size: CGFloat
@@ -261,37 +275,39 @@ public struct RecordingPulseButton: View {
             ZStack {
                 if isRecording {
                     Circle()
-                        .stroke(Color.recordingCoral.opacity(0.35), lineWidth: 2)
+                        .stroke(Color.recordingCoral.opacity(0.28), lineWidth: 1.5)
                         .frame(width: size, height: size)
-                        .scaleEffect(pulseExpanded ? 1.42 : 1.04)
-                        .opacity(pulseExpanded ? 0.0 : 0.9)
+                        .scaleEffect(pulseExpanded ? 1.38 : 1.06)
+                        .opacity(pulseExpanded ? 0.0 : 0.85)
 
                     Circle()
-                        .fill(Color.recordingCoral.opacity(0.18))
+                        .fill(Color.recordingCoral.opacity(0.14))
                         .frame(width: size, height: size)
-                        .scaleEffect(pulseExpanded ? 1.24 : 1.0)
+                        .scaleEffect(pulseExpanded ? 1.20 : 1.04)
                 }
 
                 Circle()
                     .fill(isRecording ? Color.recordingCoral : Color.accentAmber)
                     .frame(width: size, height: size)
                     .shadow(
-                        color: (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.32),
-                        radius: 10,
-                        y: 4
+                        color: colorScheme == .light
+                            ? Color.black.opacity(0.12)
+                            : Color.clear,
+                        radius: 8,
+                        y: 3
                     )
 
                 if isProcessing {
                     ProgressView()
-                        .tint(.white)
+                        .tint(isRecording ? .white : Color.accentForeground)
                 } else if isRecording {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(Color.white)
-                        .frame(width: size * 0.32, height: size * 0.32)
+                        .frame(width: size * 0.30, height: size * 0.30)
                 } else {
                     Image(systemName: "mic.fill")
-                        .font(.system(size: size * 0.38, weight: .semibold))
-                        .foregroundStyle(Color.inkPrimary)
+                        .font(.system(size: size * 0.36, weight: .medium))
+                        .foregroundStyle(Color.accentForeground)
                 }
             }
         }
@@ -310,7 +326,7 @@ public struct RecordingPulseButton: View {
     private func updatePulseAnimation(active: Bool) {
         if active {
             pulseExpanded = false
-            withAnimation(.easeOut(duration: 1.15).repeatForever(autoreverses: false)) {
+            withAnimation(.easeOut(duration: 1.25).repeatForever(autoreverses: false)) {
                 pulseExpanded = true
             }
         } else {
@@ -321,16 +337,18 @@ public struct RecordingPulseButton: View {
     }
 }
 
-// MARK: - Voice Studio Orb Button (Audio-Reactive Multi-Ring Luminous Orb)
+// MARK: - Voice Studio Orb Button (Wispr-Style Minimal Circular Button)
 
 public struct VoiceStudioOrbButton: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     public var isRecording: Bool
     public var isProcessing: Bool
     public var audioLevel: Float
     public var size: CGFloat
     public var action: () -> Void
 
-    @State private var ambientPulse: Bool = false
+    @State private var breathingRing: Bool = false
 
     public init(
         isRecording: Bool,
@@ -351,18 +369,13 @@ public struct VoiceStudioOrbButton: View {
     }
 
     private var outerRingScale: CGFloat {
-        guard isRecording else { return ambientPulse ? 1.08 : 1.0 }
-        return 1.18 + (clampedLevel * 0.42)
+        guard isRecording else { return breathingRing ? 1.05 : 1.0 }
+        return 1.14 + (clampedLevel * 0.28)
     }
 
-    private var middleRingScale: CGFloat {
-        guard isRecording else { return 1.04 }
-        return 1.08 + (clampedLevel * 0.24)
-    }
-
-    private var coreScale: CGFloat {
+    private var innerRingScale: CGFloat {
         guard isRecording else { return 1.0 }
-        return 1.0 + (clampedLevel * 0.07)
+        return 1.06 + (clampedLevel * 0.14)
     }
 
     public var body: some View {
@@ -375,98 +388,76 @@ public struct VoiceStudioOrbButton: View {
             action()
         } label: {
             ZStack {
-                // Outer luminous halo ring
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(isRecording ? 0.28 : 0.16),
-                                (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.0)
-                            ],
-                            center: .center,
-                            startRadius: size * 0.35,
-                            endRadius: size * 0.78
-                        )
-                    )
-                    .frame(width: size * 1.48, height: size * 1.48)
-                    .scaleEffect(outerRingScale)
-                    .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
+                if isRecording {
+                    // Concentric soft red outer ring (audio-reactive)
+                    Circle()
+                        .fill(Color.recordingCoral.opacity(0.10))
+                        .frame(width: size * 1.28, height: size * 1.28)
+                        .scaleEffect(outerRingScale)
+                        .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
 
-                // Middle audio-reactive stroke ring
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: isRecording
-                                ? [Color.recordingCoral.opacity(0.75), Color.accentAmber.opacity(0.35)]
-                                : [Color.accentAmber.opacity(0.45), Color.accentAmber.opacity(0.12)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: isRecording ? 2.2 : 1.25
-                    )
-                    .frame(width: size * 1.14, height: size * 1.14)
-                    .scaleEffect(middleRingScale)
-                    .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
+                    // Concentric soft red inner ring
+                    Circle()
+                        .strokeBorder(Color.recordingCoral.opacity(0.32), lineWidth: 1.5)
+                        .frame(width: size * 1.12, height: size * 1.12)
+                        .scaleEffect(innerRingScale)
+                        .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
+                } else {
+                    // Calm hairline framing ring in idle state
+                    Circle()
+                        .strokeBorder(Color.hairlineBorder, lineWidth: 1.0)
+                        .frame(width: size * 1.14, height: size * 1.14)
+                        .scaleEffect(outerRingScale)
+                }
 
-                // Core studio orb
+                // Core solid monochrome circle (red only while actively recording)
                 Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: isRecording
-                                ? [Color.recordingCoral, Color(hex: 0xDC2626)]
-                                : [Color(hex: 0xFBBF24), Color.accentAmber],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    .fill(isRecording ? Color.recordingCoral : Color.accentAmber)
                     .frame(width: size, height: size)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(Color.white.opacity(0.32), lineWidth: 1)
-                    )
                     .shadow(
-                        color: (isRecording ? Color.recordingCoral : Color.accentAmber).opacity(0.42),
-                        radius: isRecording ? 18 : 12,
+                        color: colorScheme == .light
+                            ? Color.black.opacity(isRecording ? 0.16 : 0.14)
+                            : Color.clear,
+                        radius: isRecording ? 12 : 10,
                         x: 0,
-                        y: 6
+                        y: 4
                     )
-                    .scaleEffect(coreScale)
-                    .animation(VoxFlowTheme.quickSpring, value: clampedLevel)
 
                 // Center glyph
                 if isProcessing {
                     ProgressView()
-                        .tint(.white)
-                        .scaleEffect(1.1)
+                        .tint(isRecording ? .white : Color.accentForeground)
+                        .scaleEffect(1.05)
                 } else if isRecording {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(Color.white)
-                        .frame(width: size * 0.3, height: size * 0.3)
-                        .shadow(color: Color.black.opacity(0.15), radius: 2, y: 1)
+                        .frame(width: size * 0.28, height: size * 0.28)
                 } else {
                     Image(systemName: "mic.fill")
-                        .font(.system(size: size * 0.36, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0x111318))
+                        .font(.system(size: size * 0.34, weight: .medium))
+                        .foregroundStyle(Color.accentForeground)
                 }
             }
-            .frame(width: size * 1.5, height: size * 1.5)
+            .frame(width: size * 1.44, height: size * 1.44)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(isProcessing)
         .animation(VoxFlowTheme.springAnimation, value: isRecording)
         .onAppear {
-            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                ambientPulse = true
+            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
+                breathingRing = true
             }
         }
         .accessibilityLabel(isRecording ? "Stop dictation" : "Start dictation")
     }
 }
 
-// MARK: - Quick Language Pill Bar (English · Hinglish · Gujlish)
+// MARK: - Quick Language Pill Bar (Whisper-Quiet Segmented Control · Text Only)
 
 public struct QuickLanguagePillBar: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     public var selectedLanguageCode: String
     public var compact: Bool
     public var onSelect: (LanguageOption) -> Void
@@ -487,55 +478,71 @@ public struct QuickLanguagePillBar: View {
         if current == target {
             return true
         }
-        // Highlight "English" pill for standard English variants (excluding Hinglish/Gujlish)
+        // Highlight "EN" pill for standard English variants (excluding Hinglish/Gujlish)
         if target == "en-us" && current.hasPrefix("en-") && !current.contains("hinglish") && !current.contains("gujlish") {
             return true
         }
         return false
     }
 
+    private func segmentLabel(for option: LanguageOption) -> String {
+        let normalized = option.id.replacingOccurrences(of: "_", with: "-").lowercased()
+        switch normalized {
+        case "en-us":
+            return "EN"
+        case "en-in-hinglish":
+            return "Hinglish"
+        case "en-in-gujlish":
+            return "Gujlish"
+        default:
+            return option.shortLabel
+        }
+    }
+
+    private var activePillFill: Color {
+        Color(light: 0xFFFFFF, dark: 0x3A3A3C)
+    }
+
     public var body: some View {
-        HStack(spacing: compact ? 4 : 6) {
+        HStack(spacing: compact ? 2 : 4) {
             ForEach(LanguageOption.quickModes) { option in
                 let active = isSelected(option)
                 Button {
                     VoxFlowHaptics.light()
                     onSelect(option)
                 } label: {
-                    HStack(spacing: compact ? 3 : 5) {
-                        Text(option.flag)
-                            .font(.system(size: compact ? 11 : 13))
-                        Text(compact ? option.shortLabel : option.name)
-                            .font(.system(size: compact ? 11.5 : 13, weight: active ? .semibold : .medium, design: .rounded))
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, compact ? 9 : 13)
-                    .padding(.vertical, compact ? 5 : 7)
-                    .foregroundStyle(active ? Color(hex: 0x111318) : Color.inkSecondary)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(active ? Color.accentAmber : Color.clear)
-                    )
-                    .shadow(
-                        color: active ? Color.accentAmber.opacity(0.28) : Color.clear,
-                        radius: 6,
-                        x: 0,
-                        y: 2
-                    )
+                    Text(segmentLabel(for: option))
+                        .font(.system(size: compact ? 12 : 13, weight: active ? .semibold : .medium, design: .default))
+                        .lineLimit(1)
+                        .padding(.horizontal, compact ? 11 : 14)
+                        .padding(.vertical, compact ? 5 : 6.5)
+                        .foregroundStyle(active ? Color.inkPrimary : Color.inkSecondary)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(active ? activePillFill : Color.clear)
+                        )
+                        .shadow(
+                            color: active && colorScheme == .light
+                                ? Color.black.opacity(0.08)
+                                : Color.clear,
+                            radius: 3,
+                            x: 0,
+                            y: 1
+                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Switch dictation language to \(option.name)")
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
-        .padding(compact ? 3 : 4)
+        .padding(compact ? 3 : 3.5)
         .background(
             Capsule(style: .continuous)
                 .fill(Color.surfaceElevated)
         )
         .overlay(
             Capsule(style: .continuous)
-                .strokeBorder(Color.inkSecondary.opacity(0.14), lineWidth: 0.75)
+                .strokeBorder(Color.hairlineBorder, lineWidth: 0.5)
         )
         .animation(VoxFlowTheme.quickSpring, value: selectedLanguageCode)
     }

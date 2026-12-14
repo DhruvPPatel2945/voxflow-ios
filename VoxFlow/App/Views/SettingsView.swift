@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var store: AppGroupStore
+    @EnvironmentObject private var daemon: BackgroundDictationDaemon
 
     @State private var showLLMConfig: Bool = false
     @State private var showClearHistoryConfirm: Bool = false
@@ -27,11 +28,49 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // MARK: - Flow Background Audio Session
+                Section {
+                    HStack {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(daemon.isSessionWarm ? Color.successSage : Color.inkSecondary.opacity(0.4))
+                                .frame(width: 8, height: 8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Flow Keyboard Audio Session")
+                                    .foregroundStyle(Color.inkPrimary)
+                                Text(daemon.isSessionWarm ? "Active in background for instant keyboard dictation." : "Start once to enable error-free keyboard dictation in any app.")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.inkSecondary)
+                            }
+                        }
+                        Spacer()
+                        Button(daemon.isSessionWarm ? "Stop" : "Start") {
+                            if daemon.isSessionWarm {
+                                daemon.stopSession()
+                            } else {
+                                Task {
+                                    _ = await daemon.warmUpSession()
+                                }
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(daemon.isSessionWarm ? Color.inkPrimary : Color.canvasBackground)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule().fill(daemon.isSessionWarm ? Color.surfaceElevated : Color.inkPrimary)
+                        )
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Keyboard Engine")
+                }
+
                 // MARK: - Speech & Language
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Quick Language Mode")
-                            .font(.caption.weight(.semibold))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
 
                         QuickLanguagePillBar(
@@ -46,9 +85,9 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
 
-                    Picker("All Languages (40+)", selection: binding(\.languageCode)) {
+                    Picker("All Languages", selection: binding(\.languageCode)) {
                         ForEach(LanguageOption.supportedLanguages) { lang in
-                            Text("\(lang.flag) \(lang.name)").tag(lang.id)
+                            Text(lang.name).tag(lang.id)
                         }
                     }
 
@@ -64,50 +103,39 @@ struct SettingsView: View {
                         }
                     }
 
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "bolt.shield.fill")
-                            .font(.caption)
-                            .foregroundStyle(Color.successSage)
-                            .padding(.top, 2)
-                        Text("Hybrid Auto (Default) is recommended for the fastest, highest-accuracy English, Hinglish, and Gujlish dictation without requiring manual offline model downloads.")
-                            .font(.caption)
-                            .foregroundStyle(Color.inkSecondary)
-                    }
-
                     Toggle(isOn: binding(\.whisperBoostEnabled)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Whisper / Quiet Speech Boost")
+                            Text("Quiet Speech Boost")
                             Text("Amplifies soft or whispered speech for low-volume environments.")
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
                         }
                     }
-                    .tint(Color.accentAmber)
                 } header: {
                     Text("Speech & Language")
+                } footer: {
+                    Text("Hybrid Auto uses Apple Speech streaming with smart English, Hinglish, and Gujlish polish.")
                 }
 
-                // MARK: - Writing Intelligence
+                // MARK: - Text Refinement
                 Section {
                     Toggle(isOn: binding(\.removeFillersEnabled)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Automatic Filler Removal")
-                            Text("Strips English, Hinglish, and Gujlish filler words and false starts while preserving meaning.")
+                            Text("Strips English, Hinglish, and Gujlish filler words and false starts.")
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
                         }
                     }
-                    .tint(Color.accentAmber)
 
                     Toggle(isOn: binding(\.smartFormattingEnabled)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Smart Formatting & Self-Correction")
-                            Text("Turns spoken lists into bullets, adds automatic punctuation, and applies mid-sentence corrections.")
+                            Text("Formats spoken lists, adds punctuation, and applies mid-sentence corrections.")
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
                         }
                     }
-                    .tint(Color.accentAmber)
                 } header: {
                     Text("Text Refinement")
                 }
@@ -116,18 +144,17 @@ struct SettingsView: View {
                 Section {
                     Toggle(isOn: binding(\.zeroDataRetention)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Zero Data Retention Mode")
-                            Text("Disables saving dictation history and deletes temporary audio immediately.")
+                            Text("Zero Data Retention")
+                            Text("Disables saving dictation history and removes temporary audio immediately.")
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
                         }
                     }
-                    .tint(Color.successSage)
 
                     HStack(spacing: 10) {
-                        Image(systemName: "lock.shield.fill")
-                            .foregroundStyle(Color.successSage)
-                        Text("All text cleanup, personal dictionary biasing, and meeting intelligence run 100% locally on your iPhone.")
+                        Image(systemName: "lock.shield")
+                            .foregroundStyle(Color.inkSecondary)
+                        Text("All text cleanup, personal dictionary biasing, and meeting intelligence run locally on your iPhone.")
                             .font(.caption)
                             .foregroundStyle(Color.inkSecondary)
                     }
@@ -139,7 +166,6 @@ struct SettingsView: View {
                 Section {
                     DisclosureGroup(isExpanded: $showLLMConfig) {
                         Toggle("Enable Optional LLM Refiner", isOn: binding(\.optionalLLMEnabled))
-                            .tint(Color.accentAmber)
 
                         TextField("Endpoint URL (e.g. http://localhost:11434/v1/chat/completions)", text: binding(\.optionalLLMEndpoint))
                             .textInputAutocapitalization(.never)
@@ -154,20 +180,20 @@ struct SettingsView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
-                        Text("Completely optional. VoxFlow already works offline with zero API keys using its built-in LocalTextRefiner.")
+                        Text("Optional. VoxFlow works offline with zero API keys using its built-in LocalTextRefiner.")
                             .font(.caption)
                             .foregroundStyle(Color.inkSecondary)
                     } label: {
                         HStack {
                             Label("Local / BYOK LLM Endpoint", systemImage: "cpu")
                             Spacer()
-                            Text(store.settings.optionalLLMEnabled ? "On" : "Optional")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(store.settings.optionalLLMEnabled ? Color.accentAmber : Color.inkSecondary)
+                            Text(store.settings.optionalLLMEnabled ? "On" : "Off")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.inkSecondary)
                         }
                     }
                 } header: {
-                    Text("Advanced (Optional)")
+                    Text("Advanced")
                 }
 
                 // MARK: - Backup & Restore
@@ -202,8 +228,8 @@ struct SettingsView: View {
                         updated.hasCompletedOnboarding = false
                         store.saveSettings(updated)
                     } label: {
-                        Label("Re-run Keyboard Setup", systemImage: "keyboard.badge.ellipsis")
-                            .foregroundStyle(Color.accentAmber)
+                        Label("Re-run Keyboard Setup", systemImage: "keyboard")
+                            .foregroundStyle(Color.inkPrimary)
                     }
 
                     Button {
@@ -217,11 +243,12 @@ struct SettingsView: View {
                 } header: {
                     Text("Setup")
                 } footer: {
-                    Text("VoxFlow 2.0 · 100% Free & Open Source · Liquid Studio")
+                    Text("VoxFlow · On-Device Voice Dictation")
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 12)
                 }
             }
+            .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .background(Color.canvasBackground)
             .navigationTitle("Settings")

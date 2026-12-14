@@ -62,8 +62,8 @@ struct OnboardingView: View {
             HStack(spacing: 6) {
                 ForEach(0..<totalSteps, id: \.self) { index in
                     Capsule()
-                        .fill(index == currentStep ? Color.accentAmber : Color.surfaceElevated)
-                        .frame(width: index == currentStep ? 28 : 8, height: 6)
+                        .fill(index == currentStep ? Color.inkPrimary : Color.inkSecondary.opacity(0.22))
+                        .frame(width: index == currentStep ? 24 : 7, height: 5)
                         .animation(VoxFlowTheme.springAnimation, value: currentStep)
                 }
             }
@@ -73,7 +73,7 @@ struct OnboardingView: View {
             Button("Skip") {
                 completeOnboarding()
             }
-            .font(.subheadline.weight(.semibold))
+            .font(.subheadline.weight(.medium))
             .foregroundStyle(Color.inkSecondary)
         }
         .padding(.horizontal, 24)
@@ -85,33 +85,31 @@ struct OnboardingView: View {
 
     private var welcomeStep: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(Color.accentAmber.opacity(0.15))
-                            .frame(width: 68, height: 68)
-                        Image(systemName: "waveform.circle.fill")
-                            .font(.system(size: 36, weight: .semibold))
-                            .foregroundStyle(Color.accentAmber)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(Color.inkPrimary)
+                            .frame(width: 58, height: 58)
+                        Image(systemName: "waveform")
+                            .font(.system(size: 26, weight: .semibold))
+                            .foregroundStyle(Color.canvasBackground)
                     }
 
                     Text("Welcome to VoxFlow")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .font(.system(size: 30, weight: .bold))
                         .foregroundStyle(Color.inkPrimary)
 
-                    Text("Speak naturally in English, Hinglish, or Gujlish anywhere on iPhone. VoxFlow turns messy speech into clean, polished writing—100% free.")
+                    Text("Speak naturally in English, Hinglish, or Gujlish anywhere on iPhone. VoxFlow turns raw speech into clean, ready-to-send writing.")
                         .font(.body)
                         .foregroundStyle(Color.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                // Preferred Starting Mode Picker
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("CHOOSE YOUR STARTING MODE")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.0)
-                        .foregroundStyle(Color.accentAmber)
+                    Text("Starting Language")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.inkSecondary)
 
                     QuickLanguagePillBar(
                         selectedLanguageCode: store.settings.languageCode,
@@ -123,36 +121,40 @@ struct OnboardingView: View {
                         VoxFlowHaptics.light()
                     }
 
-                    Text("You can switch between English, Hinglish, Gujlish, and 40+ languages in 1 tap anytime.")
+                    Text("Switch between English, Hinglish, Gujlish, and 40+ languages anytime.")
                         .font(.caption)
                         .foregroundStyle(Color.inkSecondary)
                 }
-                .padding(14)
+                .padding(16)
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.surfaceCard)
                 )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                )
 
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     featureCard(
-                        icon: "keyboard.badge.ellipsis",
+                        icon: "keyboard",
                         title: "System-Wide Voice Keyboard",
-                        subtitle: "Dictate directly into Messages, WhatsApp, Slack, Mail, and every iOS app."
+                        subtitle: "Dictate directly into Messages, WhatsApp, Mail, and every iOS app."
                     )
                     featureCard(
-                        icon: "sparkles",
+                        icon: "text.alignleft",
                         title: "Auto-Cleaned & Multilingual",
                         subtitle: "Removes fillers, resolves mid-sentence corrections, and polishes English, Hinglish, and Gujlish."
                     )
                     featureCard(
-                        icon: "person.2.wave.2.fill",
-                        title: "In-Person Meeting Notetaker",
-                        subtitle: "Record live transcripts, bookmark key moments, extract action items, and search locally."
+                        icon: "person.2",
+                        title: "Meeting Notetaker",
+                        subtitle: "Record live transcripts, bookmark key moments, and extract action items locally."
                     )
                     featureCard(
-                        icon: "lock.shield.fill",
-                        title: "100% Free & Private",
-                        subtitle: "No subscriptions, no paywalls, and no account required."
+                        icon: "lock.shield",
+                        title: "Private & On-Device",
+                        subtitle: "Your dictionary, snippets, and history stay on your device."
                     )
                 }
             }
@@ -167,33 +169,32 @@ struct OnboardingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("STEP 2 OF 4")
-                        .font(.caption.weight(.bold))
-                        .tracking(1.2)
-                        .foregroundStyle(Color.accentAmber)
+                    Text("Step 2 of 4")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.inkSecondary)
 
                     Text("Enable Voice Access")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(Color.inkPrimary)
 
-                    Text("VoxFlow needs both Microphone and Speech Recognition permissions so speech detection works with zero errors.")
+                    Text("VoxFlow needs Microphone and Speech Recognition permissions so dictation works reliably.")
                         .font(.body)
                         .foregroundStyle(Color.inkSecondary)
                 }
 
                 VStack(spacing: 12) {
                     permissionRow(
-                        icon: "mic.fill",
+                        icon: "mic",
                         title: "Microphone Access",
-                        subtitle: micGranted ? "Verified and ready for dictation." : "Captures your voice for dictation, notes, and meetings.",
+                        subtitle: micGranted ? "Ready for dictation." : "Captures your voice for dictation, notes, and meetings.",
                         granted: micGranted
                     ) {
                         if !micGranted { requestAllPermissions() }
                     }
                     permissionRow(
-                        icon: "waveform.and.mic",
+                        icon: "waveform",
                         title: "Speech Recognition",
-                        subtitle: speechGranted ? "Verified and ready for English, Hinglish & Gujlish." : "Converts spoken words into clean text accurately.",
+                        subtitle: speechGranted ? "Ready for English, Hinglish, and Gujlish." : "Converts spoken words into clean text.",
                         granted: speechGranted
                     ) {
                         if !speechGranted { requestAllPermissions() }
@@ -206,28 +207,29 @@ struct OnboardingView: View {
                     HStack(spacing: 10) {
                         if isRequestingPermissions {
                             ProgressView()
-                                .tint(.white)
+                                .tint(Color.canvasBackground)
                         } else {
-                            Image(systemName: (micGranted && speechGranted) ? "checkmark.seal.fill" : "mic.badge.plus")
+                            Image(systemName: (micGranted && speechGranted) ? "checkmark.circle.fill" : "mic.fill")
                         }
-                        Text((micGranted && speechGranted) ? "Both Permissions Verified" : "Grant Microphone & Speech Access")
+                        Text((micGranted && speechGranted) ? "Permissions Verified" : "Allow Microphone & Speech")
                             .fontWeight(.semibold)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
                     .background(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill((micGranted && speechGranted) ? Color.successSage : Color.accentAmber)
+                            .fill(Color.inkPrimary)
                     )
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.canvasBackground)
                 }
+                .buttonStyle(.plain)
                 .disabled(isRequestingPermissions)
 
                 if !(micGranted && speechGranted) {
                     Button {
                         openIOSSettings()
                     } label: {
-                        Label("Open iOS Settings if Previously Denied", systemImage: "arrow.up.right.square")
+                        Label("Open iOS Settings", systemImage: "arrow.up.right.square")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
                             .frame(maxWidth: .infinity)
@@ -245,41 +247,44 @@ struct OnboardingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("STEP 3 OF 4")
-                        .font(.caption.weight(.bold))
-                        .tracking(1.2)
-                        .foregroundStyle(Color.accentAmber)
+                    Text("Step 3 of 4")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.inkSecondary)
 
                     Text("Add VoxFlow Keyboard")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(Color.inkPrimary)
 
-                    Text("Enable the VoxFlow keyboard once in iOS Settings to dictate in any app with a single tap.")
+                    Text("Enable the VoxFlow keyboard once in iOS Settings to dictate in any app.")
                         .font(.body)
                         .foregroundStyle(Color.inkSecondary)
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
                     setupNumberedRow(number: 1, text: "Tap **Open iOS Settings** below.")
-                    setupNumberedRow(number: 2, text: "Go to **General → Keyboard → Keyboards** (or tap **Keyboards** directly in VoxFlow Settings).")
+                    setupNumberedRow(number: 2, text: "Go to **General → Keyboard → Keyboards** (or **Keyboards** in VoxFlow Settings).")
                     setupNumberedRow(number: 3, text: "Tap **Add New Keyboard…** and select **VoxFlow**.")
-                    setupNumberedRow(number: 4, text: "Tap **VoxFlow** and turn on **Allow Full Access**.")
+                    setupNumberedRow(number: 4, text: "Tap **VoxFlow** and enable **Allow Full Access**.")
                 }
                 .padding(18)
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.surfaceCard)
                 )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+                )
 
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "hand.raised.fill")
-                        .foregroundStyle(Color.successSage)
-                        .font(.title3)
+                    Image(systemName: "hand.raised")
+                        .foregroundStyle(Color.inkPrimary)
+                        .font(.body.weight(.medium))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Why Full Access?")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.inkPrimary)
-                        Text("iOS requires Full Access for any keyboard to use the microphone and read your local Personal Dictionary and Snippets. VoxFlow never logs keystrokes or sells data.")
+                        Text("iOS requires Full Access for any keyboard to connect with VoxFlow's background audio session and read your local Personal Dictionary and Snippets.")
                             .font(.caption)
                             .foregroundStyle(Color.inkSecondary)
                     }
@@ -293,7 +298,7 @@ struct OnboardingView: View {
                 Button {
                     openIOSSettings()
                 } label: {
-                    Label("Open iOS Settings", systemImage: "gear")
+                    Label("Open iOS Settings", systemImage: "gearshape")
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
@@ -303,6 +308,7 @@ struct OnboardingView: View {
                         )
                         .foregroundStyle(Color.canvasBackground)
                 }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
@@ -315,16 +321,15 @@ struct OnboardingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("STEP 4 OF 4")
-                        .font(.caption.weight(.bold))
-                        .tracking(1.2)
-                        .foregroundStyle(Color.accentAmber)
+                    Text("Step 4 of 4")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.inkSecondary)
 
                     Text("Try It Live")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(Color.inkPrimary)
 
-                    Text("Tap inside the studio notepad below, press the globe icon (🌐) to switch to VoxFlow Keyboard, and speak a sentence.")
+                    Text("Tap inside the box below, switch to the VoxFlow Keyboard using the globe key, and speak a sentence.")
                         .font(.body)
                         .foregroundStyle(Color.inkSecondary)
                 }
@@ -341,16 +346,16 @@ struct OnboardingView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Label("Practice Sandbox", systemImage: "pencil.and.outline")
-                            .font(.caption.weight(.semibold))
+                        Text("Practice")
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
                         Spacer()
                         if !practiceText.isEmpty {
                             Button("Clear") {
                                 practiceText = ""
                             }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentAmber)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.inkSecondary)
                         }
                         if isPracticeFocused {
                             Button("Done") {
@@ -382,13 +387,16 @@ struct OnboardingView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.surfaceCard)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(isPracticeFocused ? Color.accentAmber : Color.surfaceElevated, lineWidth: 1.5)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            isPracticeFocused ? Color.inkPrimary : Color.inkSecondary.opacity(0.12),
+                            lineWidth: isPracticeFocused ? 1.25 : 0.75
                         )
                 )
 
-                Text("You can also dictate directly inside the VoxFlow Home tab anytime—even without switching keyboards.")
+                Text("You can also dictate directly inside the VoxFlow Home tab anytime.")
                     .font(.caption)
                     .foregroundStyle(Color.inkSecondary)
             }
@@ -414,8 +422,13 @@ struct OnboardingView: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(Color.surfaceCard)
                         )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Color.inkSecondary.opacity(0.12), lineWidth: 0.75)
+                        )
                         .foregroundStyle(Color.inkPrimary)
                 }
+                .buttonStyle(.plain)
             }
 
             Button {
@@ -434,10 +447,11 @@ struct OnboardingView: View {
                     .frame(height: 52)
                     .background(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color.accentAmber)
+                            .fill(Color.inkPrimary)
                     )
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.canvasBackground)
             }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
@@ -449,12 +463,12 @@ struct OnboardingView: View {
     private func featureCard(icon: String, title: String, subtitle: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(Color.accentAmber)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Color.inkPrimary)
                 .frame(width: 36, height: 36)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.accentAmber.opacity(0.14))
+                        .fill(Color.surfaceElevated)
                 )
 
             VStack(alignment: .leading, spacing: 3) {
@@ -473,6 +487,10 @@ struct OnboardingView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.surfaceCard)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
+        )
     }
 
     private func permissionRow(
@@ -485,12 +503,12 @@ struct OnboardingView: View {
         Button(action: onTap) {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundStyle(granted ? Color.successSage : Color.accentAmber)
-                    .frame(width: 40, height: 40)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(granted ? Color.successSage : Color.inkPrimary)
+                    .frame(width: 38, height: 38)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill((granted ? Color.successSage : Color.accentAmber).opacity(0.14))
+                            .fill(Color.surfaceElevated)
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -505,7 +523,7 @@ struct OnboardingView: View {
 
                 Spacer()
 
-                Image(systemName: granted ? "checkmark.circle.fill" : "circle.dashed")
+                Image(systemName: granted ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(granted ? Color.successSage : Color.inkSecondary)
             }
@@ -513,9 +531,12 @@ struct OnboardingView: View {
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color.surfaceCard)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(granted ? Color.successSage.opacity(0.35) : Color.clear, lineWidth: 1.2)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        granted ? Color.successSage.opacity(0.35) : Color.inkSecondary.opacity(0.10),
+                        lineWidth: 0.75
                     )
             )
         }
@@ -525,10 +546,10 @@ struct OnboardingView: View {
     private func setupNumberedRow(number: Int, text: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.canvasBackground)
                 .frame(width: 24, height: 24)
-                .background(Circle().fill(Color.accentAmber))
+                .background(Circle().fill(Color.inkPrimary))
 
             Text(text)
                 .font(.subheadline)

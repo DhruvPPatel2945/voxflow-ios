@@ -21,7 +21,10 @@
 		4BB9C83128BEED1275679937 /* VoxFlowModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58FDE6CB14DC758BE20C0EAB /* VoxFlowModels.swift */; };
 		4F2D18DC34B62FCF95632C52 /* AppGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */; };
 		2C9956AF86B0BCC6766A2F1C /* AppGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */; };
+		7079BC4122FCF1106446449E /* DictationIPCBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C4F24F290A004103D392A4B /* DictationIPCBridge.swift */; };
+		B913EB4BD22CCBFF3BFA9DFA /* DictationIPCBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C4F24F290A004103D392A4B /* DictationIPCBridge.swift */; };
 		27DF6BFFE97BF5137387ABCB /* VoxFlowShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D0D99F2D70EC6A9125DACC /* VoxFlowShortcuts.swift */; };
+		9258B1AC683E9244BE323841 /* BackgroundDictationDaemon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5762707F2B03FE08F2535C18 /* BackgroundDictationDaemon.swift */; };
 		C8B250585852D6FA1E61993F /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E646FF3D64D260696352E03 /* HomeView.swift */; };
 		D86BCB8D1DCFEA5CD3ABE227 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E582791C4BA003207D477A37 /* LibraryView.swift */; };
 		4CAF35802C15557F9FCFBF15 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0203588C1A484EAFDCA5CDA /* MainTabView.swift */; };
@@ -77,7 +80,9 @@
 		381E771BCFFE4A73D498E0FE /* SpeechTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SpeechTranscriptionService.swift"; path = "VoxFlow/Shared/Engine/SpeechTranscriptionService.swift"; sourceTree = SOURCE_ROOT; };
 		58FDE6CB14DC758BE20C0EAB /* VoxFlowModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoxFlowModels.swift"; path = "VoxFlow/Shared/Models/VoxFlowModels.swift"; sourceTree = SOURCE_ROOT; };
 		28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppGroupStore.swift"; path = "VoxFlow/Shared/Storage/AppGroupStore.swift"; sourceTree = SOURCE_ROOT; };
+		8C4F24F290A004103D392A4B /* DictationIPCBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DictationIPCBridge.swift"; path = "VoxFlow/Shared/Storage/DictationIPCBridge.swift"; sourceTree = SOURCE_ROOT; };
 		55D0D99F2D70EC6A9125DACC /* VoxFlowShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoxFlowShortcuts.swift"; path = "VoxFlow/App/Intents/VoxFlowShortcuts.swift"; sourceTree = SOURCE_ROOT; };
+		5762707F2B03FE08F2535C18 /* BackgroundDictationDaemon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackgroundDictationDaemon.swift"; path = "VoxFlow/App/Services/BackgroundDictationDaemon.swift"; sourceTree = SOURCE_ROOT; };
 		1E646FF3D64D260696352E03 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HomeView.swift"; path = "VoxFlow/App/Views/HomeView.swift"; sourceTree = SOURCE_ROOT; };
 		E582791C4BA003207D477A37 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LibraryView.swift"; path = "VoxFlow/App/Views/LibraryView.swift"; sourceTree = SOURCE_ROOT; };
 		C0203588C1A484EAFDCA5CDA /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MainTabView.swift"; path = "VoxFlow/App/Views/MainTabView.swift"; sourceTree = SOURCE_ROOT; };
@@ -128,6 +133,7 @@
 				381E771BCFFE4A73D498E0FE /* SpeechTranscriptionService.swift */,
 				58FDE6CB14DC758BE20C0EAB /* VoxFlowModels.swift */,
 				28C3F9AE2D6DCD221BF16F59 /* AppGroupStore.swift */,
+				8C4F24F290A004103D392A4B /* DictationIPCBridge.swift */,
 			);
 			name = Shared;
 			sourceTree = "<group>";
@@ -136,6 +142,7 @@
 			isa = PBXGroup;
 			children = (
 				55D0D99F2D70EC6A9125DACC /* VoxFlowShortcuts.swift */,
+				5762707F2B03FE08F2535C18 /* BackgroundDictationDaemon.swift */,
 				1E646FF3D64D260696352E03 /* HomeView.swift */,
 				E582791C4BA003207D477A37 /* LibraryView.swift */,
 				C0203588C1A484EAFDCA5CDA /* MainTabView.swift */,
@@ -286,7 +293,9 @@
 				B65154040A02427D5355C42E /* SpeechTranscriptionService.swift in Sources */,
 				8BE2634BFCB1A663FE201079 /* VoxFlowModels.swift in Sources */,
 				4F2D18DC34B62FCF95632C52 /* AppGroupStore.swift in Sources */,
+				7079BC4122FCF1106446449E /* DictationIPCBridge.swift in Sources */,
 				27DF6BFFE97BF5137387ABCB /* VoxFlowShortcuts.swift in Sources */,
+				9258B1AC683E9244BE323841 /* BackgroundDictationDaemon.swift in Sources */,
 				C8B250585852D6FA1E61993F /* HomeView.swift in Sources */,
 				D86BCB8D1DCFEA5CD3ABE227 /* LibraryView.swift in Sources */,
 				4CAF35802C15557F9FCFBF15 /* MainTabView.swift in Sources */,
@@ -309,6 +318,7 @@
 				26A2C5C0341875C419730B77 /* SpeechTranscriptionService.swift in Sources */,
 				4BB9C83128BEED1275679937 /* VoxFlowModels.swift in Sources */,
 				2C9956AF86B0BCC6766A2F1C /* AppGroupStore.swift in Sources */,
+				B913EB4BD22CCBFF3BFA9DFA /* DictationIPCBridge.swift in Sources */,
 				365F708342C7030E83DC4953 /* KeyboardViewController.swift in Sources */,
 				EC84CE22285AF586729E7E59 /* CompactQWERTYView.swift in Sources */,
 				9F9E251B6005D85FA5FD2F53 /* KeyboardRootView.swift in Sources */,

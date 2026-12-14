@@ -3,6 +3,7 @@ import UIKit
 
 struct MainTabView: View {
     @EnvironmentObject private var store: AppGroupStore
+    @EnvironmentObject private var daemon: BackgroundDictationDaemon
     @EnvironmentObject private var navState: AppNavigationState
 
     init() {
@@ -17,7 +18,7 @@ struct MainTabView: View {
         TabView(selection: $navState.selectedTab) {
             HomeView()
                 .tabItem {
-                    Label("Home", systemImage: "waveform.circle.fill")
+                    Label("Home", systemImage: "waveform")
                 }
                 .tag(AppTab.home)
 
@@ -29,23 +30,23 @@ struct MainTabView: View {
 
             MeetingsView()
                 .tabItem {
-                    Label("Meetings", systemImage: "person.2.wave.2.fill")
+                    Label("Meetings", systemImage: "person.2")
                 }
                 .tag(AppTab.meetings)
 
             LibraryView()
                 .tabItem {
-                    Label("Library", systemImage: "books.vertical.fill")
+                    Label("Library", systemImage: "books.vertical")
                 }
                 .tag(AppTab.library)
 
             SettingsView()
                 .tabItem {
-                    Label("Settings", systemImage: "gearshape.fill")
+                    Label("Settings", systemImage: "gearshape")
                 }
                 .tag(AppTab.settings)
         }
-        .tint(Color.accentAmber)
+        .tint(Color.inkPrimary)
         .background(Color.canvasBackground)
     }
 }

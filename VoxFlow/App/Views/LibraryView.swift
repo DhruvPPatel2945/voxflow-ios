@@ -13,7 +13,6 @@ struct LibraryView: View {
     private struct PreviewSample: Identifiable {
         let id: String
         let title: String
-        let flag: String
         let languageCode: String
         let sampleText: String
     }
@@ -21,22 +20,19 @@ struct LibraryView: View {
     private static let previewSamples: [PreviewSample] = [
         PreviewSample(
             id: "en-US",
-            title: "Plain English",
-            flag: "🇺🇸",
+            title: "English",
             languageCode: "en-US",
             sampleText: "um hey team so basically I wanted to share the Q4 roadmap update, actually make that Q1 roadmap, first we ship the voice keyboard, second we launch meeting summaries, and third we open source everything"
         ),
         PreviewSample(
             id: "en-IN-hinglish",
             title: "Hinglish",
-            flag: "🇮🇳",
             languageCode: "en-IN-hinglish",
             sampleText: "yaar kal office mein milte hain actually 4 baje"
         ),
         PreviewSample(
             id: "en-IN-gujlish",
             title: "Gujlish",
-            flag: "🇮🇳",
             languageCode: "en-IN-gujlish",
             sampleText: "um bhai kem cho aaje meeting 5 vage nahi 6 vage rakhiye"
         )
@@ -109,8 +105,8 @@ struct LibraryView: View {
 
                 if let banner = copiedBannerMessage {
                     Text(banner)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.canvasBackground)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(Capsule().fill(Color.inkPrimary))
@@ -130,18 +126,20 @@ struct LibraryView: View {
                         Button {
                             showAddDictionarySheet = true
                         } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(Color.accentAmber)
+                            Image(systemName: "plus")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Color.inkPrimary)
                         }
+                        .accessibilityLabel("Add dictionary term")
                     } else if selectedSection == .snippets {
                         Button {
                             showAddSnippetSheet = true
                         } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(Color.accentAmber)
+                            Image(systemName: "plus")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Color.inkPrimary)
                         }
+                        .accessibilityLabel("Add voice snippet")
                     }
                 }
             }
@@ -169,7 +167,7 @@ struct LibraryView: View {
         Group {
             if filteredDictionary.isEmpty {
                 emptyStateCard(
-                    icon: "character.book.closed.fill",
+                    icon: "character.book.closed",
                     title: "Personal Dictionary",
                     subtitle: "Add custom names, acronyms, and product terms with spoken aliases so VoxFlow spells them right every time.",
                     buttonTitle: "Add Term"
@@ -182,17 +180,15 @@ struct LibraryView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(entry.term)
-                                    .font(.headline)
+                                    .font(.body.weight(.semibold))
                                     .foregroundStyle(Color.inkPrimary)
                                 Spacer()
                                 Text(entry.category)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Color.accentAmber)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(Color.inkSecondary)
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        Capsule().fill(Color.accentAmber.opacity(0.14))
-                                    )
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(Color.surfaceElevated))
                             }
 
                             if !entry.spokenAliases.isEmpty {
@@ -213,7 +209,7 @@ struct LibraryView: View {
                                 }
                             }
                         }
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                         .listRowBackground(Color.surfaceCard)
                     }
                     .onDelete { offsets in
@@ -222,6 +218,7 @@ struct LibraryView: View {
                         }
                     }
                 }
+                .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
             }
         }
@@ -245,23 +242,20 @@ struct LibraryView: View {
                     ForEach(filteredSnippets) { snippet in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Label(snippet.triggerPhrase, systemImage: "bolt.fill")
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(Color.accentAmber)
+                                Text(snippet.triggerPhrase)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.inkPrimary)
 
                                 Spacer()
 
                                 Text("\(snippet.usageCount) uses")
                                     .font(.caption2.weight(.medium))
                                     .foregroundStyle(Color.inkSecondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Capsule().fill(Color.surfaceElevated))
                             }
 
                             Text(snippet.expansionText)
                                 .font(.subheadline)
-                                .foregroundStyle(Color.inkPrimary)
+                                .foregroundStyle(Color.inkSecondary)
                                 .lineLimit(3)
 
                             HStack(spacing: 16) {
@@ -271,7 +265,7 @@ struct LibraryView: View {
                                     showToast("Copied snippet")
                                 } label: {
                                     Label("Copy", systemImage: "doc.on.doc")
-                                        .font(.caption.weight(.semibold))
+                                        .font(.caption.weight(.medium))
                                         .foregroundStyle(Color.inkSecondary)
                                 }
                                 .buttonStyle(.plain)
@@ -280,7 +274,7 @@ struct LibraryView: View {
                                     editingSnippet = snippet
                                 } label: {
                                     Label("Edit", systemImage: "pencil")
-                                        .font(.caption.weight(.semibold))
+                                        .font(.caption.weight(.medium))
                                         .foregroundStyle(Color.inkSecondary)
                                 }
                                 .buttonStyle(.plain)
@@ -292,7 +286,7 @@ struct LibraryView: View {
                                     .foregroundStyle(Color.inkSecondary)
                             }
                         }
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                         .listRowBackground(Color.surfaceCard)
                     }
                     .onDelete { offsets in
@@ -301,6 +295,7 @@ struct LibraryView: View {
                         }
                     }
                 }
+                .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
             }
         }
@@ -310,7 +305,7 @@ struct LibraryView: View {
 
     private var stylesContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Default Writing Style")
                         .font(.headline)
@@ -328,17 +323,17 @@ struct LibraryView: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
                                         Image(systemName: preset.iconName)
-                                            .font(.title3)
-                                            .foregroundStyle(isSelected ? Color.accentAmber : Color.inkSecondary)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(isSelected ? Color.inkPrimary : Color.inkSecondary)
                                         Spacer()
                                         if isSelected {
                                             Image(systemName: "checkmark.circle.fill")
-                                                .foregroundStyle(Color.accentAmber)
+                                                .foregroundStyle(Color.inkPrimary)
                                         }
                                     }
 
                                     Text(preset.displayName)
-                                        .font(.subheadline.weight(.bold))
+                                        .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(Color.inkPrimary)
 
                                     Text(preset.description)
@@ -352,9 +347,12 @@ struct LibraryView: View {
                                 .background(
                                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                                         .fill(Color.surfaceCard)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .stroke(isSelected ? Color.accentAmber : Color.clear, lineWidth: 2)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .strokeBorder(
+                                            isSelected ? Color.inkPrimary : Color.inkSecondary.opacity(0.12),
+                                            lineWidth: isSelected ? 1.5 : 0.75
                                         )
                                 )
                             }
@@ -363,55 +361,47 @@ struct LibraryView: View {
                     }
                 }
 
-                // Live Before / After Preview with Plain English / Hinglish / Gujlish sample chips
-                VStack(alignment: .leading, spacing: 12) {
+                // Live Before / After Preview with English / Hinglish / Gujlish sample chips
+                VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Label("Live Style Preview", systemImage: "wand.and.stars")
+                        Text("Live Style Preview")
                             .font(.headline)
                             .foregroundStyle(Color.inkPrimary)
                         Spacer()
                         Text(store.settings.defaultStyle.displayName)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentAmber)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(Color.accentAmber.opacity(0.14)))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.inkSecondary)
                     }
 
-                    // 3 Interactive Sample Chips: Plain English, Hinglish, Gujlish
                     HStack(spacing: 8) {
                         ForEach(Self.previewSamples) { sample in
                             let isSelected = previewLanguageCode == sample.languageCode
                             Button {
-                                withAnimation(VoxFlowTheme.springAnimation) {
+                                withAnimation(VoxFlowTheme.quickSpring) {
                                     previewLanguageCode = sample.languageCode
                                     sampleSpokenInput = sample.sampleText
                                 }
                                 VoxFlowHaptics.light()
                             } label: {
-                                HStack(spacing: 4) {
-                                    Text(sample.flag)
-                                        .font(.caption2)
-                                    Text(sample.title)
-                                        .font(.caption.weight(.semibold))
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 8)
-                                .background(
-                                    Capsule()
-                                        .fill(isSelected ? Color.accentAmber : Color.surfaceElevated)
-                                )
-                                .foregroundStyle(isSelected ? .white : Color.inkPrimary)
+                                Text(sample.title)
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        Capsule()
+                                            .fill(isSelected ? Color.inkPrimary : Color.surfaceElevated)
+                                    )
+                                    .foregroundStyle(isSelected ? Color.canvasBackground : Color.inkPrimary)
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("SPOKEN INPUT (EDITABLE)")
-                            .font(.caption2.weight(.bold))
+                        Text("Spoken Input")
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Color.inkSecondary)
 
                         TextEditor(text: $sampleSpokenInput)
@@ -440,32 +430,34 @@ struct LibraryView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text("AI-CLEANED OUTPUT · \(activeLang.shortLabel.uppercased())")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color.successSage)
+                            Text("Polished · \(activeLang.shortLabel)")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.inkSecondary)
                             Spacer()
                             Button {
                                 UIPasteboard.general.string = previewResult.cleanedText
                                 showToast("Copied preview")
                             } label: {
                                 Label("Copy", systemImage: "doc.on.doc")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Color.accentAmber)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Color.inkPrimary)
                             }
+                            .buttonStyle(.plain)
                         }
 
                         Text(previewResult.cleanedText.isEmpty ? "Start typing above to preview..." : previewResult.cleanedText)
                             .font(.subheadline)
+                            .lineSpacing(2)
                             .foregroundStyle(Color.inkPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
                             .background(
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(Color.canvasBackground)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .stroke(Color.successSage.opacity(0.35), lineWidth: 1)
-                                    )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Color.inkSecondary.opacity(0.14), lineWidth: 0.75)
                             )
                     }
                 }
@@ -473,6 +465,10 @@ struct LibraryView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.surfaceCard)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.inkSecondary.opacity(0.10), lineWidth: 0.75)
                 )
             }
             .padding(.horizontal, 16)
@@ -492,11 +488,11 @@ struct LibraryView: View {
         VStack(spacing: 14) {
             Spacer()
             Image(systemName: icon)
-                .font(.system(size: 40))
-                .foregroundStyle(Color.accentAmber)
+                .font(.system(size: 36, weight: .medium))
+                .foregroundStyle(Color.inkSecondary)
 
             Text(title)
-                .font(.title3.weight(.bold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Color.inkPrimary)
 
             Text(subtitle)
@@ -510,9 +506,10 @@ struct LibraryView: View {
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
-                    .background(Capsule().fill(Color.accentAmber))
-                    .foregroundStyle(.white)
+                    .background(Capsule().fill(Color.inkPrimary))
+                    .foregroundStyle(Color.canvasBackground)
             }
+            .buttonStyle(.plain)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -569,6 +566,7 @@ private struct AddDictionaryEntrySheet: View {
                     .pickerStyle(.menu)
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle("New Dictionary Term")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -638,6 +636,7 @@ private struct SnippetEditorSheet: View {
                     .pickerStyle(.menu)
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(existing == nil ? "New Voice Snippet" : "Edit Snippet")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {

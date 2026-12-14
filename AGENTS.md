@@ -1,50 +1,66 @@
-# AGENTS.md — VoxFlow v2 iOS Engineering Rules (100X Upgrade)
+# AGENTS.md — VoxFlow v3 Architecture (Wispr-Grade iOS Craft + Zero-Error Background Audio)
 
 ## Mission
-Upgrade **VoxFlow** (100% free, privacy-first, open-source iOS 17+ Wispr Flow alternative) to fix all speech-recognition & error bugs, add ultra-fast **Plain English, Hinglish, and Gujlish** detection with perfect sentence polishing, and elevate the UI/UX to an Apple Design Award–level **Liquid Studio** experience.
+Eliminate `com.apple.coreaudio.avfaudio` keyboard errors permanently by implementing the **real Wispr Flow iOS Background Audio Daemon + Darwin IPC bridge**, and redesign every screen (Keyboard + Main App) to match **Wispr Flow's calm, monochrome, Apple-native iOS aesthetic** — zero AI slop, zero neon gradients, zero emoji clutter.
 
-## Critical Bug Fixes Required (v2)
-1. **Audio Session**: Use `.record` + `.spokenAudio` (with graceful fallback to `.playAndRecord` + `.default`) — NEVER `.measurement` which kills iOS voice AGC and makes speech undetectable.
-2. **On-Device Recognition Trap**: In `.hybridAuto` (default), set `requiresOnDeviceRecognition = false` so Apple Speech works reliably for `en-IN`, `hi-IN`, `gu-IN`, and `en-US` even if offline assets aren't pre-downloaded. Only set `requiresOnDeviceRecognition = true` when user explicitly chooses `.appleOnDevice` AND `recognizer.supportsOnDeviceRecognition == true`.
-3. **Native Hardware Tap Format**: Install `AVAudioEngine` tap with `format: nil` (never force stale `inputFormat` that can crash or go silent after route changes).
-4. **Empty Final Callback Guard**: Maintain `bestNonEmptyTranscript` in `SpeechTranscriptionService` so an empty `isFinal` or benign error (`kAFAssistantErrorDomain` codes `203`, `216`, `301`, `1110`) NEVER wipes out captured spoken words.
-5. **Locale Fallback & Gujlish/Hinglish Contextual Biasing**: Resolve `gujlish` and `hinglish` to `en-IN` (with fallback to `en-US`), resolve `gu-IN` with safe fallback to `hi-IN` → `en-IN` if unavailable on device, and attach `request.contextualStrings` with curated Gujlish/Hinglish/English vocabulary + user's Personal Dictionary terms!
-6. **Keyboard Extension Permissions**: Check BOTH `microphonePermissionGranted()` AND `speechPermissionGranted()`, surface clear 1-tap fix actions, and support seamless `voxflow://record` handoff with a 1-tap "Paste Last Dictation" pill in the keyboard.
+## 1. Real iOS Voice Keyboard Architecture (Zero `avfaudio` Errors)
+iOS strictly blocks `UIInputViewController` keyboard extensions from cold-starting `AVAudioSession` (`com.apple.coreaudio.avfaudio` error `561017449` / `'!rec'`).
 
-## Shared API Contract (Additions to v1 — Keep All Existing v1 APIs Intact!)
-App Group Identifier: `group.com.voxflow.shared`
+### Solution: `BackgroundDictationDaemon` + `DictationIPCBridge`
+- **Shared IPC Bridge (`VoxFlow/Shared/Storage/DictationIPCBridge.swift`)**:
+  - Uses App Group (`group.com.voxflow.shared`) JSON state file (`ipc_state.json`) + `CFNotificationCenterGetDarwinNotifyCenter()` notifications:
+    - `com.voxflow.ipc.cmd.start` (Keyboard → App: begin speech recognition)
+    - `com.voxflow.ipc.cmd.stop` (Keyboard → App: stop, refine, and publish final text)
+    - `com.voxflow.ipc.cmd.cancel` (Keyboard → App: cancel current recording)
+    - `com.voxflow.ipc.event.stateChanged` (App → Keyboard: live waveform, partial text, or final result ready)
+  - `struct DictationIPCState: Codable, Equatable`:
+    - `daemonHeartbeat: Date` (updated every 1.5s while Main App background audio session is alive; daemon is considered warm if `Date().timeIntervalSince(daemonHeartbeat) < 5.0`)
+    - `phase: DictationIPCPhase` (`.idle`, `.recording`, `.processing`, `.resultReady`, `.error`)
+    - `sessionID: UUID`
+    - `languageCode: String`
+    - `style: WritingStylePreset`
+    - `liveTranscript: String`
+    - `finalText: String`
+    - `audioLevel: Float`
+    - `waveformSamples: [CGFloat]`
+    - `elapsedSeconds: Double`
+    - `errorMessage: String?`
+    - `updatedAt: Date`
+  - `@MainActor final class DictationIPCBridge: ObservableObject`:
+    - `static let shared = DictationIPCBridge()`
+    - `@Published public var state: DictationIPCState`
+    - `public var isDaemonWarm: Bool`
+    - `func readState() -> DictationIPCState`
+    - `func writeState(_ state: DictationIPCState, notifyKeyboard: Bool)`
+    - `func sendCommand(_ command: DictationIPCCommand, languageCode: String?, style: WritingStylePreset?)`
+    - `func startObservingCommands(handler: @escaping (DictationIPCCommand, DictationIPCState) -> Void)`
+    - `func startObservingStateUpdates(handler: @escaping (DictationIPCState) -> Void)`
+    - `func stopObserving()`
 
-### Models (`VoxFlow/Shared/Models/VoxFlowModels.swift`)
-- Keep all v1 types (`WritingStylePreset`, `TranscriptionEngineMode`, `DictionaryEntry`, `VoiceSnippet`, `DictationStatus`, `DictationItem`, `VoiceNote`, `MeetingSegment`, `MeetingActionItem`, `MeetingRecord`, `AppSettings`, `LanguageOption`).
-- Add `LanguageOption.quickModes: [LanguageOption]` containing the 3 hero modes:
-  - `en-US` ("English", flag `"🇺🇸"`, shortLabel `"EN"`)
-  - `en-IN-hinglish` ("Hinglish", flag `"🇮🇳"`, shortLabel `"Hinglish"`)
-  - `en-IN-gujlish` ("Gujlish", flag `"🇮🇳"`, shortLabel `"Gujlish"`)
-- Add `shortLabel: String` and `speechLocaleIdentifier: String` computed properties on `LanguageOption` (where `en-IN-hinglish` and `en-IN-gujlish` map to `"en-IN"` for `SFSpeechRecognizer`, and all standard locales map to `id`).
-- Default `AppSettings.languageCode` = `"en-IN-hinglish"`? No — default `"en-US"` or `"en-IN"`? Keep default `"en-US"` with 1-tap switching to `"en-IN-hinglish"` and `"en-IN-gujlish"` everywhere! Default `AppSettings.engineMode` = `.hybridAuto`.
+- **Main App Background Audio Daemon (`VoxFlow/App/Services/BackgroundDictationDaemon.swift`)**:
+  - `@MainActor final class BackgroundDictationDaemon: ObservableObject`
+  - `static let shared = BackgroundDictationDaemon()`
+  - `@Published public var isSessionWarm: Bool = false`
+  - `@Published public var isRecordingForKeyboard: Bool = false`
+  - Activates `AVAudioSession` with `.playAndRecord`, `mode: .spokenAudio`, `options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP]` (with safe fallback) and runs a near-silent keep-alive `AVAudioEngine` / heartbeat timer (1.5s) for up to 15 minutes of inactivity so iOS keeps the audio session warm in the background (`UIBackgroundModes: audio`).
+  - Listens to `DictationIPCBridge.shared.startObservingCommands`:
+    - `.start`: Starts `SpeechTranscriptionService` inside the Main App (where iOS ALWAYS allows microphone access!), streams `liveTranscript`, `audioLevel`, `waveformSamples`, and `elapsedSeconds` into `DictationIPCBridge` every 120ms.
+    - `.stop`: Stops `SpeechTranscriptionService`, runs `LocalTextRefiner.refine(..., languageCode:)` + `OptionalLLMRefiner.refineIfEnabled(...)`, saves `DictationItem` to `AppGroupStore.shared`, writes `.resultReady` with `finalText` to `DictationIPCBridge`, and keeps the background session warm for the next dictation!
+    - `.cancel`: Cancels recording and resets `.idle`.
+  - When the user opens `voxflow://session` from the keyboard: starts `warmUpSession()`, shows a calm, minimal Wispr-style "Flow is Active" bar so the user can either tap `< Back` to their app (and dictate straight inside WhatsApp/Messages with zero errors!) OR dictate right inside the sheet.
 
-### Shared Engine (`VoxFlow/Shared/Engine/`)
-- `SpeechTranscriptionService`:
-  - Keep all existing `@Published` properties and methods!
-  - Add `@Published public var activeResolvedLocale: String = "en-US"`
-  - Add `@Published public var statusHint: String? = nil`
-  - Update `startRecording(...)` with optional `contextualWords: [String] = []` and `preferOfflineOnly: Bool = false` (default values so existing callers never break!).
-- `LocalTextRefiner`:
-  - Keep `static func refine(rawText:style:dictionary:snippets:removeFillers:smartFormatting:)` AND add optional `languageCode: String = "en-US"` parameter (with default `"en-US"` so all existing callers compile unchanged!).
-  - Full Gujlish, Hinglish, and Plain English pipeline:
-    - Transliterate stray Devanagari/Gujarati words to clean Romanized Hinglish/Gujlish when `languageCode` is `en-IN-hinglish` or `en-IN-gujlish`.
-    - Remove English + Hinglish + Gujlish fillers cleanly.
-    - Resolve English + Hinglish + Gujlish self-corrections (`nahi wait`, `nahi actually`, `etle nahi`, `sorry`).
-    - Fix Indian-English / Hinglish / Gujlish ASR spelling & spacing (`kem cho`, `majama`, `su kare che`, `kya haal hai`, `theek hai`, `aaje`, `kaale`, `chalo`, `bhai`, `yaar`).
-    - Automatic question mark detection for English, Hinglish (`kya`, `kab`, `kahan`, `kaise`, `kyun`, `hai na`), and Gujlish (`kem`, `su`, `shu`, `kyare`, `kevi rite`, `che ne`).
-    - Natural sentence segmentation & perfect capitalization/punctuation.
-
-### Design System (`VoxFlow/Shared/DesignSystem/VoxFlowTheme.swift`)
-- Keep all existing `Color` and `VoxFlowTheme` tokens, `VoxFlowHaptics`, `VoxFlowCardModifier`, `LiveWaveformView`, and `RecordingPulseButton`.
-- Add `public struct VoiceStudioOrbButton: View` (animated multi-ring reactive studio orb with `isRecording: Bool`, `isProcessing: Bool`, `audioLevel: Float`, `size: CGFloat = 84`, `action: () -> Void`).
-- Add `public struct QuickLanguagePillBar: View` (sleek 3-pill selector for `English`, `Hinglish`, `Gujlish` with `selectedLanguageCode: String`, `compact: Bool = false`, `onSelect: (LanguageOption) -> Void`).
+## 2. Wispr Flow iOS Design System (Anti-AI-Slop Rules)
+- **Strict Visual Restraint**:
+  - **NO neon orange/purple gradients.**
+  - **NO emojis (`🇺🇸`, `🇮🇳`, `⚡`) inside UI chrome, pills, or buttons.** Use crisp SF Symbols (`weight: .medium`) and clean typography (`EN`, `Hinglish`, `Gujlish`).
+  - **NO boxes-inside-boxes or noisy badges** (`Hybrid Auto`, `Whisper`, warning triangles, stacked banners).
+  - **Monochrome Editorial Palette**:
+    - Light Mode: Canvas `#F5F5F7`, Card `#FFFFFF`, Elevated `#ECECEF`, Primary Ink `#111113`, Secondary Ink `#6E6E73`, Hairline `rgba(0,0,0,0.08)`, Primary Action Fill `#111113` with `#FFFFFF` label.
+    - Dark Mode: Canvas `#111113`, Keyboard Surface `#1C1C1E`, Card `#1C1C1E`, Elevated `#2C2C2E`, Primary Ink `#F5F5F7`, Secondary Ink `#8E8E93`, Hairline `rgba(255,255,255,0.09)`, Primary Action Fill `#FFFFFF` with `#111113` label.
+    - Semantic accents used ONLY when meaningful: Recording dot/ring `#FF3B30` (iOS system red), Active/Connected dot `#30D158` (iOS system green).
+- Keep all existing `VoxFlowTheme` and `Color` symbol names intact for backward compatibility, remapping their colors to this restrained monochrome palette!
 
 ## Strict File Ownership Boundaries
-- `@core-engine`: Owns `VoxFlow/Shared/**` ONLY.
+- `@core-engine`: Owns `VoxFlow/Shared/**` ONLY (including new `DictationIPCBridge.swift`).
 - `@keyboard-ext`: Owns `VoxFlow/KeyboardExtension/**` ONLY.
-- `@main-app`: Owns `VoxFlow/App/**` ONLY.
+- `@main-app`: Owns `VoxFlow/App/**` ONLY (including new `BackgroundDictationDaemon.swift`).

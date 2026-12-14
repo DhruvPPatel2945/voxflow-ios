@@ -37,9 +37,10 @@ struct CompactQWERTYView: View {
     private let symbolRow2 = ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"]
     private let symbolRow3 = [".", ",", "?", "!", "'"]
 
-    private let keyHeight: CGFloat = 41
-    private let rowSpacing: CGFloat = 8
-    private let keySpacing: CGFloat = 5
+    // Native iOS 18 keyboard proportions
+    private let keyHeight: CGFloat = 42
+    private let rowSpacing: CGFloat = 10
+    private let keySpacing: CGFloat = 6
 
     var body: some View {
         VStack(spacing: rowSpacing) {
@@ -48,9 +49,9 @@ struct CompactQWERTYView: View {
             rowThree
             rowFour
         }
-        .padding(.horizontal, 5)
-        .padding(.top, 7)
-        .padding(.bottom, 7)
+        .padding(.horizontal, 4)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
         .background(Color.clear)
     }
 
@@ -132,7 +133,7 @@ struct CompactQWERTYView: View {
                 isHighlighted: false
             ) {
                 VoxFlowHaptics.light()
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                withAnimation(.easeOut(duration: 0.14)) {
                     layer = (layer == .letters) ? .numbers : .letters
                 }
             }
@@ -157,10 +158,10 @@ struct CompactQWERTYView: View {
             ActionKeyButton(
                 title: returnKeyLabel,
                 systemImage: nil,
-                width: 78,
+                width: 82,
                 height: keyHeight,
                 isHighlighted: false,
-                isPrimaryReturn: isAccentReturnLabel
+                isPrimaryReturn: isPrimaryReturnLabel
             ) {
                 VoxFlowHaptics.light()
                 onNewLine()
@@ -171,7 +172,7 @@ struct CompactQWERTYView: View {
         }
     }
 
-    private var isAccentReturnLabel: Bool {
+    private var isPrimaryReturnLabel: Bool {
         let lower = returnKeyLabel.lowercased()
         return lower == "send" || lower == "search" || lower == "go" || lower == "done"
     }
@@ -285,39 +286,68 @@ struct CompactQWERTYView: View {
     }
 }
 
-// MARK: - Liquid Studio Key Components
+// MARK: - Native iOS 18 Monochrome Keycap Palette
+
+private enum NativeKeyPalette {
+    static func letterFill(scheme: ColorScheme, pressed: Bool) -> Color {
+        if scheme == .dark {
+            return pressed ? Color(hex: 0x545456) : Color(hex: 0x3A3A3C)
+        }
+        return pressed ? Color(hex: 0xE5E5EA) : Color.white
+    }
+
+    static func modifierFill(scheme: ColorScheme, pressed: Bool) -> Color {
+        if scheme == .dark {
+            return pressed ? Color(hex: 0x48484A) : Color(hex: 0x2C2C2E)
+        }
+        return pressed ? Color.white : Color(hex: 0xAEB3BE)
+    }
+
+    static func primaryFill(scheme: ColorScheme, pressed: Bool) -> Color {
+        if scheme == .dark {
+            return pressed ? Color.white.opacity(0.82) : Color.white
+        }
+        return pressed ? Color(hex: 0x2C2C2E) : Color(hex: 0x111113)
+    }
+
+    static func primaryInk(scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x111113) : Color.white
+    }
+
+    static func keyInk(scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white : Color.black
+    }
+
+    static func keyShadow(scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.black.opacity(0.55) : Color.black.opacity(0.32)
+    }
+}
+
+// MARK: - Native Keycap Components
 
 private struct CharacterKeyButton: View {
     let label: String
     let height: CGFloat
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isPressed = false
 
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 20, weight: .regular, design: .rounded))
-                .foregroundStyle(VoxFlowTheme.inkPrimary)
+                .font(.system(size: 22, weight: .regular))
+                .foregroundStyle(NativeKeyPalette.keyInk(scheme: colorScheme))
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isPressed ? VoxFlowTheme.surfaceElevated : VoxFlowTheme.surfaceCard)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(
-                                    isPressed
-                                        ? VoxFlowTheme.accentAmber.opacity(0.32)
-                                        : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                    lineWidth: 0.75
-                                )
-                        )
+                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                        .fill(NativeKeyPalette.letterFill(scheme: colorScheme, pressed: isPressed))
                         .shadow(
-                            color: Color.black.opacity(isPressed ? 0.05 : 0.13),
-                            radius: isPressed ? 0.5 : 1.2,
+                            color: NativeKeyPalette.keyShadow(scheme: colorScheme),
+                            radius: 0,
                             x: 0,
-                            y: isPressed ? 0.4 : 1.2
+                            y: 1
                         )
                 )
         }
@@ -336,6 +366,7 @@ private struct ActionKeyButton: View {
     var isPrimaryReturn: Bool = false
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isPressed = false
 
     var body: some View {
@@ -343,26 +374,22 @@ private struct ActionKeyButton: View {
             Group {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: 16, weight: .regular))
                 } else if let title {
                     Text(title)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: isPrimaryReturn ? .medium : .regular))
                 }
             }
             .foregroundStyle(foregroundColor)
             .frame(width: width, height: height)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                     .fill(backgroundColor)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(borderColor, lineWidth: 0.75)
-                    )
                     .shadow(
-                        color: shadowColor,
-                        radius: isPressed ? 0.5 : 1.2,
+                        color: NativeKeyPalette.keyShadow(scheme: colorScheme),
+                        radius: 0,
                         x: 0,
-                        y: isPressed ? 0.4 : 1.2
+                        y: 1
                     )
             )
         }
@@ -370,34 +397,23 @@ private struct ActionKeyButton: View {
     }
 
     private var foregroundColor: Color {
-        if isCapsLocked || isPrimaryReturn {
-            return .white
+        if isPrimaryReturn {
+            return NativeKeyPalette.primaryInk(scheme: colorScheme)
         }
-        return VoxFlowTheme.inkPrimary
+        if isHighlighted || isCapsLocked {
+            return Color(hex: 0x111113)
+        }
+        return NativeKeyPalette.keyInk(scheme: colorScheme)
     }
 
     private var backgroundColor: Color {
-        if isCapsLocked || isPrimaryReturn {
-            return isPressed ? VoxFlowTheme.accentAmber.opacity(0.84) : VoxFlowTheme.accentAmber
+        if isPrimaryReturn {
+            return NativeKeyPalette.primaryFill(scheme: colorScheme, pressed: isPressed)
         }
-        if isHighlighted {
-            return VoxFlowTheme.surfaceCard
+        if isHighlighted || isCapsLocked {
+            return isPressed ? Color(hex: 0xE5E5EA) : Color.white
         }
-        return isPressed ? VoxFlowTheme.surfaceCard : VoxFlowTheme.surfaceElevated
-    }
-
-    private var borderColor: Color {
-        if isCapsLocked || isPrimaryReturn {
-            return Color.white.opacity(0.24)
-        }
-        return VoxFlowTheme.inkSecondary.opacity(isPressed ? 0.24 : 0.14)
-    }
-
-    private var shadowColor: Color {
-        if isCapsLocked || isPrimaryReturn {
-            return VoxFlowTheme.accentAmber.opacity(isPressed ? 0.14 : 0.26)
-        }
-        return Color.black.opacity(isPressed ? 0.05 : 0.12)
+        return NativeKeyPalette.modifierFill(scheme: colorScheme, pressed: isPressed)
     }
 }
 
@@ -405,33 +421,24 @@ private struct SpaceBarKey: View {
     let height: CGFloat
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isPressed = false
 
     var body: some View {
         Button(action: action) {
-            Text("VoxFlow")
-                .font(.system(size: 13, weight: .medium, design: .rounded))
-                .tracking(0.35)
-                .foregroundStyle(VoxFlowTheme.inkSecondary)
+            Text("space")
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(NativeKeyPalette.keyInk(scheme: colorScheme).opacity(0.85))
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isPressed ? VoxFlowTheme.surfaceElevated : VoxFlowTheme.surfaceCard)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(
-                                    isPressed
-                                        ? VoxFlowTheme.accentAmber.opacity(0.28)
-                                        : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                    lineWidth: 0.75
-                                )
-                        )
+                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                        .fill(NativeKeyPalette.letterFill(scheme: colorScheme, pressed: isPressed))
                         .shadow(
-                            color: Color.black.opacity(isPressed ? 0.05 : 0.13),
-                            radius: isPressed ? 0.5 : 1.2,
+                            color: NativeKeyPalette.keyShadow(scheme: colorScheme),
+                            radius: 0,
                             x: 0,
-                            y: isPressed ? 0.4 : 1.2
+                            y: 1
                         )
                 )
         }
@@ -444,36 +451,26 @@ private struct RepeatingBackspaceKey: View {
     let height: CGFloat
     let onDelete: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isPressed = false
     @State private var repeatTimer: Timer?
     @State private var initialDelayWorkItem: DispatchWorkItem?
 
     var body: some View {
         Image(systemName: isPressed ? "delete.left.fill" : "delete.left")
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(VoxFlowTheme.inkPrimary)
+            .font(.system(size: 17, weight: .regular))
+            .foregroundStyle(NativeKeyPalette.keyInk(scheme: colorScheme))
             .frame(width: 42, height: height)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isPressed ? VoxFlowTheme.surfaceCard : VoxFlowTheme.surfaceElevated)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(
-                                isPressed
-                                    ? VoxFlowTheme.accentAmber.opacity(0.3)
-                                    : VoxFlowTheme.inkSecondary.opacity(0.14),
-                                lineWidth: 0.75
-                            )
-                    )
+                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                    .fill(NativeKeyPalette.modifierFill(scheme: colorScheme, pressed: isPressed))
                     .shadow(
-                        color: Color.black.opacity(isPressed ? 0.05 : 0.12),
-                        radius: isPressed ? 0.5 : 1.2,
+                        color: NativeKeyPalette.keyShadow(scheme: colorScheme),
+                        radius: 0,
                         x: 0,
-                        y: isPressed ? 0.4 : 1.2
+                        y: 1
                     )
             )
-            .scaleEffect(isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.16, dampingFraction: 0.8), value: isPressed)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -529,8 +526,6 @@ private struct TactileKeyButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.16, dampingFraction: 0.8), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 isPressed = pressed
             }
