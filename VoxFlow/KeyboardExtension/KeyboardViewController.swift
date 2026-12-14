@@ -36,6 +36,13 @@ final class KeyboardSessionViewModel: ObservableObject {
     @Published var waveformSamples: [CGFloat] = []
     @Published var elapsedSeconds: Double = 0
 
+    // Diagnostics & host app launch feedback
+    @Published var isAppGroupMounted: Bool = false
+    @Published var isOpeningHostApp: Bool = false
+    @Published var lastOpenAppFailed: Bool = false
+    @Published var showDiagnosticsSheet: Bool = false
+    @Published var diagnosticReport: FlowDiagnosticReport = DictationIPCBridge.shared.buildDiagnosticReport()
+
     // Undo, toast, picker & app handoff paste
     @Published var lastInsertedText: String?
     @Published var statusToast: String?
@@ -50,15 +57,17 @@ final class KeyboardSessionViewModel: ObservableObject {
     var onNewLine: (() -> Void)?
     var onNextKeyboard: (() -> Void)?
     var onDocumentContextBeforeInput: (() -> String?)?
-    var onOpenURL: ((URL) -> Void)?
+    var onOpenURL: ((URL, (@MainActor @Sendable (Bool) -> Void)?) -> Void)?
     var onSetIdleTimerDisabled: ((Bool) -> Void)?
     var onPreferredHeightChange: ((CGFloat) -> Void)?
 
     // MARK: - Private State
 
     private var cancellables: Set<AnyCancellable> = []
-    private var toastDismissTask: Task<Void, Never>?
+    private nonisolated(unsafe) var toastDismissTask: Task<Void, Never>?
     private nonisolated(unsafe) var daemonPollTask: Task<Void, Never>?
+    private nonisolated(unsafe) var openAppTimeoutTask: Task<Void, Never>?
+    private nonisolated(unsafe) var diagnosticPingTask: Task<Void, Never>?
     private var lastHandledSessionID: UUID?
     private var lastKnownHistoryID: UUID?
     private var isMonitoringIPC: Bool = false
@@ -74,6 +83,8 @@ final class KeyboardSessionViewModel: ObservableObject {
         self.selectedStyle = resolvedStore.settings.defaultStyle
         self.selectedLanguageCode = resolvedStore.settings.languageCode
         self.lastKnownHistoryID = resolvedStore.history.first?.id
+        self.isAppGroupMounted = resolvedBridge.isAppGroupMounted
+        self.diagnosticReport = resolvedBridge.buildDiagnosticReport()
 
         let initialState = resolvedBridge.readState()
         self.isFlowSessionActive = resolvedBridge.isDaemonWarm
@@ -95,6 +106,9 @@ final class KeyboardSessionViewModel: ObservableObject {
 
     deinit {
         daemonPollTask?.cancel()
+        toastDismissTask?.cancel()
+        openAppTimeoutTask?.cancel()
+        diagnosticPingTask?.cancel()
     }
 
     // MARK: - Computed Helpers
@@ -116,7 +130,7 @@ final class KeyboardSessionViewModel: ObservableObject {
         return String(format: "%d:%02d", elapsed / 60, elapsed % 60)
     }
 
-    // MARK: - IPC Lifecycle & Heartbeat Polling
+    // MARK: - IPC Lifecycle & Adaptive Heartbeat Polling
 
     func startIPCMonitoring() {
         guard !isMonitoringIPC else {
@@ -126,6 +140,7 @@ final class KeyboardSessionViewModel: ObservableObject {
         isMonitoringIPC = true
 
         // Sync current state immediately
+        isAppGroupMounted = ipcBridge.isAppGroupMounted
         let snapshot = ipcBridge.readState()
         applyIPCState(snapshot)
 
@@ -136,11 +151,16 @@ final class KeyboardSessionViewModel: ObservableObject {
             }
         }
 
-        // Lightweight 1.0s heartbeat check for daemon warmth
+        // Adaptive polling: 0.2s during active recording/processing to prevent Darwin notification coalescing stalls,
+        // and 1.0s lightweight heartbeat when idle.
         daemonPollTask?.cancel()
         daemonPollTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                let sleepNanos: UInt64 = await MainActor.run { [weak self] in
+                    guard let self else { return 1_000_000_000 }
+                    return (self.isRecording || self.isProcessing) ? 200_000_000 : 1_000_000_000
+                }
+                try? await Task.sleep(nanoseconds: sleepNanos)
                 guard !Task.isCancelled else { break }
                 await MainActor.run { [weak self] in
                     self?.syncDaemonHeartbeat()
@@ -153,10 +173,20 @@ final class KeyboardSessionViewModel: ObservableObject {
         isMonitoringIPC = false
         daemonPollTask?.cancel()
         daemonPollTask = nil
+        openAppTimeoutTask?.cancel()
+        openAppTimeoutTask = nil
+        diagnosticPingTask?.cancel()
+        diagnosticPingTask = nil
+        isOpeningHostApp = false
         ipcBridge.stopObserving()
     }
 
     private func syncDaemonHeartbeat() {
+        let mounted = ipcBridge.isAppGroupMounted
+        if isAppGroupMounted != mounted {
+            isAppGroupMounted = mounted
+        }
+
         let state = ipcBridge.readState()
         let warm = ipcBridge.isDaemonWarm
         if isFlowSessionActive != warm {
@@ -165,11 +195,17 @@ final class KeyboardSessionViewModel: ObservableObject {
             }
         }
 
+        if showDiagnosticsSheet {
+            diagnosticReport = ipcBridge.buildDiagnosticReport()
+        }
+
         // If the daemon went cold while we thought we were recording/processing, reset gracefully
         if !warm && (isRecording || isProcessing) {
             isRecording = false
             isProcessing = false
             onSetIdleTimerDisabled?(false)
+        } else if isRecording || isProcessing || state.phase == .recording || state.phase == .processing {
+            applyIPCState(state)
         } else if state.phase == .resultReady && state.sessionID != lastHandledSessionID {
             applyIPCState(state)
         }
@@ -257,8 +293,14 @@ final class KeyboardSessionViewModel: ObservableObject {
         self.hasMicrophonePermission = SpeechTranscriptionService.microphonePermissionGranted()
         self.hasSpeechPermission = SpeechTranscriptionService.speechPermissionGranted()
         self.isNotetakerConflict = store.isNotetakerRecording
+        self.isAppGroupMounted = ipcBridge.isAppGroupMounted
+        self.diagnosticReport = ipcBridge.buildDiagnosticReport()
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
         self.returnKeyLabel = Self.label(for: returnKeyType)
+
+        if isOpeningHostApp {
+            isOpeningHostApp = false
+        }
 
         if !isRecording && !isProcessing {
             self.selectedStyle = store.settings.defaultStyle
@@ -272,6 +314,35 @@ final class KeyboardSessionViewModel: ObservableObject {
 
     func notifyPreferredHeight() {
         onPreferredHeightChange?(preferredHeight)
+    }
+
+    // MARK: - Diagnostics
+
+    func toggleDiagnosticsSheet() {
+        VoxFlowHaptics.light()
+        withAnimation(VoxFlowTheme.quickSpring) {
+            showDiagnosticsSheet.toggle()
+        }
+        if showDiagnosticsSheet {
+            isAppGroupMounted = ipcBridge.isAppGroupMounted
+            diagnosticReport = ipcBridge.buildDiagnosticReport()
+            runDiagnosticPing()
+        }
+    }
+
+    func runDiagnosticPing() {
+        ipcBridge.sendCommand(.ping, languageCode: nil, style: nil)
+        diagnosticPingTask?.cancel()
+        diagnosticPingTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.isAppGroupMounted = self.ipcBridge.isAppGroupMounted
+                self.isFlowSessionActive = self.ipcBridge.isDaemonWarm
+                self.diagnosticReport = self.ipcBridge.buildDiagnosticReport()
+            }
+        }
     }
 
     // MARK: - Host-App Handoff Auto-Paste
@@ -338,6 +409,7 @@ final class KeyboardSessionViewModel: ObservableObject {
         withAnimation(VoxFlowTheme.quickSpring) {
             mode = (mode == .voice) ? .qwerty : .voice
             activePicker = nil
+            showDiagnosticsSheet = false
         }
         notifyPreferredHeight()
     }
@@ -405,6 +477,8 @@ final class KeyboardSessionViewModel: ObservableObject {
         hasMicrophonePermission = SpeechTranscriptionService.microphonePermissionGranted()
         hasSpeechPermission = SpeechTranscriptionService.speechPermissionGranted()
         isNotetakerConflict = store.isNotetakerRecording
+        isAppGroupMounted = ipcBridge.isAppGroupMounted
+        diagnosticReport = ipcBridge.buildDiagnosticReport()
         _ = ipcBridge.readState()
         isFlowSessionActive = ipcBridge.isDaemonWarm
 
@@ -429,15 +503,26 @@ final class KeyboardSessionViewModel: ObservableObject {
             return
         }
 
-        // 4. Cold start -> hand off smoothly to Main App to warm up the background audio daemon
+        // 4. App Group container check (prevent silent cold-start loop when Xcode Signing is missing App Group)
+        guard isAppGroupMounted else {
+            VoxFlowHaptics.warning()
+            withAnimation(VoxFlowTheme.quickSpring) {
+                showDiagnosticsSheet = true
+            }
+            showToast("App Group not linked in Xcode")
+            return
+        }
+
+        // 5. Cold start -> hand off smoothly to Main App to warm up the background audio daemon
         guard isFlowSessionActive else {
             VoxFlowHaptics.light()
             openFlowSession()
             return
         }
 
-        // 5. Warm daemon -> send Darwin IPC start command (zero avfaudio errors!)
+        // 6. Warm daemon -> send Darwin IPC start command (zero avfaudio errors!)
         activePicker = nil
+        showDiagnosticsSheet = false
         liveTranscript = ""
         waveformSamples = []
         elapsedSeconds = 0
@@ -505,21 +590,63 @@ final class KeyboardSessionViewModel: ObservableObject {
     func openFlowSession() {
         lastKnownHistoryID = store.history.first?.id
         if let url = URL(string: "voxflow://session") {
-            onOpenURL?(url)
+            launchHostURL(url, failureToast: "Open VoxFlow app to start Flow")
         }
     }
 
     func openMainAppSettings() {
         VoxFlowHaptics.light()
         if let url = URL(string: "voxflow://settings") {
-            onOpenURL?(url)
+            launchHostURL(url, failureToast: "Open VoxFlow app to enable Full Access")
         }
     }
 
     func openMainAppPermissions() {
         VoxFlowHaptics.light()
         if let url = URL(string: "voxflow://permissions") {
-            onOpenURL?(url)
+            launchHostURL(url, failureToast: "Open VoxFlow app to allow Microphone")
+        }
+    }
+
+    private func launchHostURL(_ url: URL, failureToast: String) {
+        openAppTimeoutTask?.cancel()
+        withAnimation(VoxFlowTheme.quickSpring) {
+            isOpeningHostApp = true
+            lastOpenAppFailed = false
+        }
+
+        // Clear the opening spinner if iOS or Full Access prevented foregrounding
+        openAppTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.isOpeningHostApp else { return }
+                withAnimation(VoxFlowTheme.quickSpring) {
+                    self.isOpeningHostApp = false
+                }
+            }
+        }
+
+        guard let onOpenURL else {
+            openAppTimeoutTask?.cancel()
+            withAnimation(VoxFlowTheme.quickSpring) {
+                isOpeningHostApp = false
+                lastOpenAppFailed = true
+            }
+            showToast(failureToast)
+            return
+        }
+
+        onOpenURL(url) { [weak self] success in
+            guard let self else { return }
+            if !success {
+                self.openAppTimeoutTask?.cancel()
+                withAnimation(VoxFlowTheme.quickSpring) {
+                    self.isOpeningHostApp = false
+                    self.lastOpenAppFailed = true
+                }
+                self.showToast(failureToast)
+            }
         }
     }
 
@@ -656,8 +783,8 @@ final class KeyboardViewController: UIInputViewController {
             self?.textDocumentProxy.documentContextBeforeInput
         }
 
-        vm.onOpenURL = { [weak self] url in
-            self?.openHostURL(url)
+        vm.onOpenURL = { [weak self] url, completion in
+            self?.openHostURL(url, completion: completion)
         }
 
         vm.onSetIdleTimerDisabled = { [weak self] disabled in
@@ -688,17 +815,54 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - App-Extension-Safe Host Interactions
 
-    private func openHostURL(_ url: URL) {
-        let openSelector = NSSelectorFromString("openURL:")
+    private func openHostURL(_ url: URL, completion: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        // Tier 1: iOS 17/18/26+ Modern 3-argument selector on UIApplication responder
+        let modernSelector = NSSelectorFromString("openURL:options:completionHandler:")
         var responder: UIResponder? = self
         while let current = responder {
-            if current.responds(to: openSelector) {
-                _ = current.perform(openSelector, with: url)
+            if current.responds(to: modernSelector),
+               let rawIMP = current.method(for: modernSelector) {
+                typealias OpenURLIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    NSURL,
+                    NSDictionary,
+                    (@convention(block) (Bool) -> Void)?
+                ) -> Void
+                let imp = unsafeBitCast(rawIMP, to: OpenURLIMP.self)
+                imp(current, modernSelector, url as NSURL, NSDictionary()) { success in
+                    Task { @MainActor in
+                        completion?(success)
+                    }
+                }
                 return
             }
             responder = current.next
         }
-        extensionContext?.open(url, completionHandler: nil)
+
+        // Tier 2: Legacy 1-argument fallback if Tier 1 selector is unavailable
+        let legacySelector = NSSelectorFromString("openURL:")
+        responder = self
+        while let current = responder {
+            if current.responds(to: legacySelector) {
+                _ = current.perform(legacySelector, with: url)
+                completion?(true)
+                return
+            }
+            responder = current.next
+        }
+
+        // Tier 3: NSExtensionContext fallback
+        if let extensionContext {
+            extensionContext.open(url) { success in
+                Task { @MainActor in
+                    completion?(success)
+                }
+            }
+            return
+        }
+
+        completion?(false)
     }
 
     private func setIdleTimerDisabledIfPermitted(_ disabled: Bool) {

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject private var store: AppGroupStore
     @EnvironmentObject private var daemon: BackgroundDictationDaemon
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showLLMConfig: Bool = false
     @State private var showClearHistoryConfirm: Bool = false
@@ -12,6 +13,22 @@ struct SettingsView: View {
     @State private var statusAlertTitle: String = ""
     @State private var statusAlertMessage: String = ""
     @State private var showStatusAlert: Bool = false
+
+    @State private var micGranted: Bool = false
+    @State private var speechGranted: Bool = false
+    @State private var isTestingIPC: Bool = false
+    @State private var ipcTestResultText: String? = nil
+    @State private var ipcTestSucceeded: Bool? = nil
+
+    private static let amberStatusColor = Color(hex: 0xFF9F0A)
+
+    private var isAppGroupMounted: Bool {
+        DictationIPCBridge.shared.isAppGroupMounted
+    }
+
+    private var permissionsGranted: Bool {
+        micGranted && speechGranted
+    }
 
     private var backupExportURL: URL? {
         guard let data = store.exportBackupJSON() else { return nil }
@@ -62,8 +79,121 @@ struct SettingsView: View {
                         )
                         .buttonStyle(.plain)
                     }
+
+                    Toggle(isOn: binding(\.autoWarmFlowOnLaunch)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Auto-Start Flow on Launch")
+                                .foregroundStyle(Color.inkPrimary)
+                            Text("Automatically warm background audio when VoxFlow opens.")
+                                .font(.caption)
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                    }
                 } header: {
                     Text("Keyboard Engine")
+                }
+
+                // MARK: - Keyboard Connection Diagnostics
+                Section {
+                    // Row 1: Shared App Group
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Shared App Group")
+                                .foregroundStyle(Color.inkPrimary)
+                            Spacer()
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(isAppGroupMounted ? Color.successSage : Self.amberStatusColor)
+                                    .frame(width: 7, height: 7)
+                                Text(isAppGroupMounted ? "Connected" : "Not Linked")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Color.inkSecondary)
+                            }
+                        }
+                        Text(
+                            isAppGroupMounted
+                                ? AppGroupStore.appGroupID
+                                : "Enable \(AppGroupStore.appGroupID) on both targets in Xcode."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(Color.inkSecondary)
+                    }
+                    .padding(.vertical, 2)
+
+                    // Row 2: Background Audio Daemon
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Background Audio Daemon")
+                                .foregroundStyle(Color.inkPrimary)
+                            Spacer()
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(daemon.isSessionWarm ? Color.successSage : Color.inkSecondary.opacity(0.45))
+                                    .frame(width: 7, height: 7)
+                                Text(daemon.isSessionWarm ? "Warm" : "Cold")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Color.inkSecondary)
+                            }
+                        }
+                        if let status = daemon.lastStatusMessage, !status.isEmpty {
+                            Text(status)
+                                .font(.caption)
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+
+                    // Row 3: Microphone & Speech Permissions
+                    HStack {
+                        Text("Microphone & Speech Permissions")
+                            .foregroundStyle(Color.inkPrimary)
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(permissionsGranted ? Color.successSage : Self.amberStatusColor)
+                                .frame(width: 7, height: 7)
+                            Text(permissionsGranted ? "Granted" : "Missing")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                    }
+
+                    // Row 4: IPC Ping Test
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            runIPCConnectionTest()
+                        } label: {
+                            HStack {
+                                Text("Test Keyboard Connection")
+                                    .foregroundStyle(Color.inkPrimary)
+                                Spacer()
+                                if isTestingIPC {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(Color.inkPrimary)
+                                } else {
+                                    Image(systemName: "arrow.left.arrow.right")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(Color.inkSecondary)
+                                }
+                            }
+                        }
+                        .disabled(isTestingIPC)
+
+                        if let resultText = ipcTestResultText {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(ipcTestSucceeded == true ? Color.successSage : Self.amberStatusColor)
+                                    .frame(width: 6, height: 6)
+                                Text(resultText)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.inkSecondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                } header: {
+                    Text("Keyboard Connection Diagnostics")
                 }
 
                 // MARK: - Speech & Language
@@ -252,6 +382,14 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Color.canvasBackground)
             .navigationTitle("Settings")
+            .onAppear {
+                refreshPermissions()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    refreshPermissions()
+                }
+            }
             .confirmationDialog(
                 "Clear all dictation history?",
                 isPresented: $showClearHistoryConfirm,
@@ -276,6 +414,43 @@ struct SettingsView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(statusAlertMessage)
+            }
+        }
+    }
+
+    private func refreshPermissions() {
+        micGranted = SpeechTranscriptionService.microphonePermissionGranted()
+        speechGranted = SpeechTranscriptionService.speechPermissionGranted()
+    }
+
+    private func runIPCConnectionTest() {
+        VoxFlowHaptics.light()
+        isTestingIPC = true
+        ipcTestResultText = nil
+        ipcTestSucceeded = nil
+
+        let bridge = DictationIPCBridge.shared
+        let previousPong = bridge.readState().lastPongAt
+        let sentAt = Date()
+        bridge.sendCommand(.ping)
+
+        Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            let latest = bridge.readState()
+            isTestingIPC = false
+
+            if !bridge.isAppGroupMounted {
+                ipcTestSucceeded = false
+                ipcTestResultText = "Shared App Group (\(AppGroupStore.appGroupID)) is not linked."
+                VoxFlowHaptics.warning()
+            } else if latest.lastPongAt > previousPong || latest.lastPongAt.timeIntervalSince(sentAt) >= -0.05 {
+                ipcTestSucceeded = true
+                ipcTestResultText = "IPC Round-Trip OK"
+                VoxFlowHaptics.success()
+            } else {
+                ipcTestSucceeded = false
+                ipcTestResultText = "No pong received from daemon — verify App Group & background audio."
+                VoxFlowHaptics.warning()
             }
         }
     }

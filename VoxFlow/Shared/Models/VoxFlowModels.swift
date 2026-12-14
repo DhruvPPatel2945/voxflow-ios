@@ -348,10 +348,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var smartFormattingEnabled: Bool
     public var zeroDataRetention: Bool
     public var hasCompletedOnboarding: Bool
+    public var autoWarmFlowOnLaunch: Bool
     public var optionalLLMEndpoint: String
     public var optionalLLMModel: String
     public var optionalLLMAPIKey: String
     public var optionalLLMEnabled: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case defaultStyle
+        case languageCode
+        case engineMode
+        case whisperBoostEnabled
+        case removeFillersEnabled
+        case smartFormattingEnabled
+        case zeroDataRetention
+        case hasCompletedOnboarding
+        case autoWarmFlowOnLaunch
+        case optionalLLMEndpoint
+        case optionalLLMModel
+        case optionalLLMAPIKey
+        case optionalLLMEnabled
+    }
 
     public init(
         defaultStyle: WritingStylePreset = .natural,
@@ -365,7 +382,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         optionalLLMEndpoint: String = "http://localhost:11434/v1/chat/completions",
         optionalLLMModel: String = "llama3.2",
         optionalLLMAPIKey: String = "",
-        optionalLLMEnabled: Bool = false
+        optionalLLMEnabled: Bool = false,
+        autoWarmFlowOnLaunch: Bool = true
     ) {
         self.defaultStyle = defaultStyle
         self.languageCode = languageCode
@@ -375,10 +393,28 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.smartFormattingEnabled = smartFormattingEnabled
         self.zeroDataRetention = zeroDataRetention
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.autoWarmFlowOnLaunch = autoWarmFlowOnLaunch
         self.optionalLLMEndpoint = optionalLLMEndpoint
         self.optionalLLMModel = optionalLLMModel
         self.optionalLLMAPIKey = optionalLLMAPIKey
         self.optionalLLMEnabled = optionalLLMEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.defaultStyle = try container.decodeIfPresent(WritingStylePreset.self, forKey: .defaultStyle) ?? .natural
+        self.languageCode = try container.decodeIfPresent(String.self, forKey: .languageCode) ?? "en-US"
+        self.engineMode = try container.decodeIfPresent(TranscriptionEngineMode.self, forKey: .engineMode) ?? .hybridAuto
+        self.whisperBoostEnabled = try container.decodeIfPresent(Bool.self, forKey: .whisperBoostEnabled) ?? false
+        self.removeFillersEnabled = try container.decodeIfPresent(Bool.self, forKey: .removeFillersEnabled) ?? true
+        self.smartFormattingEnabled = try container.decodeIfPresent(Bool.self, forKey: .smartFormattingEnabled) ?? true
+        self.zeroDataRetention = try container.decodeIfPresent(Bool.self, forKey: .zeroDataRetention) ?? false
+        self.hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
+        self.autoWarmFlowOnLaunch = try container.decodeIfPresent(Bool.self, forKey: .autoWarmFlowOnLaunch) ?? true
+        self.optionalLLMEndpoint = try container.decodeIfPresent(String.self, forKey: .optionalLLMEndpoint) ?? "http://localhost:11434/v1/chat/completions"
+        self.optionalLLMModel = try container.decodeIfPresent(String.self, forKey: .optionalLLMModel) ?? "llama3.2"
+        self.optionalLLMAPIKey = try container.decodeIfPresent(String.self, forKey: .optionalLLMAPIKey) ?? ""
+        self.optionalLLMEnabled = try container.decodeIfPresent(Bool.self, forKey: .optionalLLMEnabled) ?? false
     }
 
     public static let `default` = AppSettings()

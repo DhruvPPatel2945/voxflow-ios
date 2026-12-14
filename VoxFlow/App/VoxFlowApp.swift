@@ -100,6 +100,7 @@ struct VoxFlowApp: App {
                 if newPhase == .active {
                     store.reloadAll()
                     navState.handlePendingLaunchAction()
+                    autoWarmDaemonIfEligible()
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .voxflowDeepLinkRecord)) { _ in
@@ -120,6 +121,7 @@ struct VoxFlowApp: App {
             .onAppear {
                 store.reloadAll()
                 navState.handlePendingLaunchAction()
+                autoWarmDaemonIfEligible()
             }
             .sheet(isPresented: $navState.showFlowActiveSheet) {
                 FlowActiveSheet()
@@ -127,6 +129,19 @@ struct VoxFlowApp: App {
                     .environmentObject(daemon)
                     .environmentObject(navState)
             }
+        }
+    }
+
+    private func autoWarmDaemonIfEligible() {
+        guard store.settings.autoWarmFlowOnLaunch,
+              store.settings.hasCompletedOnboarding,
+              SpeechTranscriptionService.microphonePermissionGranted(),
+              SpeechTranscriptionService.speechPermissionGranted(),
+              !daemon.isSessionWarm else {
+            return
+        }
+        Task {
+            _ = await daemon.warmUpSession()
         }
     }
 }
@@ -140,31 +155,48 @@ struct FlowActiveSheet: View {
     @EnvironmentObject private var navState: AppNavigationState
 
     @State private var pulseActive: Bool = false
+    @State private var isWarming: Bool = false
+
+    private var isAppGroupMounted: Bool {
+        DictationIPCBridge.shared.isAppGroupMounted
+    }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 28) {
-                Spacer(minLength: 12)
+            VStack(spacing: 20) {
+                Spacer(minLength: 8)
 
-                // Subtle green pulse indicator
+                // Subtle status pulse indicator
                 ZStack {
-                    Circle()
-                        .fill(Color.successSage.opacity(0.18))
-                        .frame(width: 64, height: 64)
-                        .scaleEffect(pulseActive ? 1.25 : 0.92)
-                        .opacity(pulseActive ? 0.0 : 0.85)
+                    if daemon.isSessionWarm {
+                        Circle()
+                            .fill(Color.successSage.opacity(0.18))
+                            .frame(width: 60, height: 60)
+                            .scaleEffect(pulseActive ? 1.25 : 0.92)
+                            .opacity(pulseActive ? 0.0 : 0.85)
+                    }
 
                     Circle()
                         .fill(Color.surfaceElevated)
-                        .frame(width: 52, height: 52)
+                        .frame(width: 48, height: 48)
                         .overlay(
                             Circle()
                                 .strokeBorder(Color.inkSecondary.opacity(0.12), lineWidth: 1)
                         )
 
-                    Circle()
-                        .fill(daemon.isSessionWarm ? Color.successSage : Color.inkSecondary)
-                        .frame(width: 14, height: 14)
+                    if isWarming {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Color.inkPrimary)
+                    } else {
+                        Circle()
+                            .fill(
+                                !isAppGroupMounted
+                                    ? Color(hex: 0xFF9F0A)
+                                    : (daemon.isSessionWarm ? Color.successSage : Color.inkSecondary)
+                            )
+                            .frame(width: 12, height: 12)
+                    }
                 }
                 .onAppear {
                     withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) {
@@ -172,17 +204,93 @@ struct FlowActiveSheet: View {
                     }
                 }
 
-                VStack(spacing: 10) {
-                    Text("Flow Keyboard Active")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Color.inkPrimary)
+                // Minimal monochrome status card
+                VStack(alignment: .leading, spacing: 12) {
+                    if !isAppGroupMounted {
+                        HStack(alignment: .top, spacing: 10) {
+                            Circle()
+                                .fill(Color(hex: 0xFF9F0A))
+                                .frame(width: 8, height: 8)
+                                .padding(.top, 5)
+                            Text("Shared App Group not linked — enable group.com.voxflow.shared on both targets in Xcode.")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.inkPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(hex: 0xFF9F0A).opacity(0.10))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Color(hex: 0xFF9F0A).opacity(0.28), lineWidth: 0.75)
+                        )
+                    }
 
-                    Text("Return to your previous app to dictate — or tap below to speak right here.")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.inkSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
+                    if daemon.isSessionWarm {
+                        VStack(spacing: 6) {
+                            Text("Flow Active — Swipe back to your app and tap the mic.")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.inkPrimary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+
+                            Text("Background audio stays ready while you switch apps.")
+                                .font(.caption)
+                                .foregroundStyle(Color.inkSecondary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else if isWarming {
+                        Text("Starting Flow background audio…")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.inkSecondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    } else {
+                        VStack(spacing: 10) {
+                            Text(daemon.lastStatusMessage ?? "Could not start Flow audio session.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.inkPrimary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+
+                            Button {
+                                VoxFlowHaptics.light()
+                                Task {
+                                    await runWarmUp()
+                                }
+                            } label: {
+                                Text("Retry")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.inkPrimary)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(Color.surfaceElevated)
+                                    )
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(Color.hairlineBorder, lineWidth: 0.75)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.surfaceCard)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.hairlineBorder, lineWidth: 0.75)
+                )
+                .padding(.horizontal, 20)
 
                 // Monochrome mic action for instant in-app dictation
                 Button {
@@ -207,7 +315,7 @@ struct FlowActiveSheet: View {
                     .foregroundStyle(Color.canvasBackground)
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
 
                 Spacer(minLength: 8)
             }
@@ -224,11 +332,17 @@ struct FlowActiveSheet: View {
             }
             .task {
                 if !daemon.isSessionWarm {
-                    _ = await daemon.warmUpSession()
+                    await runWarmUp()
                 }
             }
         }
-        .presentationDetents([.height(340), .medium])
+        .presentationDetents([.height(390), .medium])
         .presentationDragIndicator(.visible)
+    }
+
+    private func runWarmUp() async {
+        isWarming = true
+        _ = await daemon.warmUpSession()
+        isWarming = false
     }
 }

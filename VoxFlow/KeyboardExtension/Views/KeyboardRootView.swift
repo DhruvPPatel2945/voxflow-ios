@@ -3,7 +3,10 @@ import SwiftUI
 struct KeyboardRootView: View {
     @ObservedObject var viewModel: KeyboardSessionViewModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var swiftUIOpenURL
     @State private var pulseRecordingDot = false
+
+    private static let sessionURL = URL(string: "voxflow://session")!
 
     // MARK: - Native iOS Monochrome Surface Palette
 
@@ -26,6 +29,10 @@ struct KeyboardRootView: View {
         colorScheme == .dark ? Color(hex: 0x2C2C2E) : Color(hex: 0xE5E5EA)
     }
 
+    private var cardSurfaceFill: Color {
+        colorScheme == .dark ? Color(hex: 0x242426) : Color.white
+    }
+
     private var hairlineStroke: Color {
         colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)
     }
@@ -34,8 +41,23 @@ struct KeyboardRootView: View {
         Color(hex: 0x30D158)
     }
 
+    private var warningAmberDot: Color {
+        Color(hex: 0xFF9F0A)
+    }
+
+    private var idleGrayDot: Color {
+        colorScheme == .dark ? Color.white.opacity(0.32) : Color.black.opacity(0.28)
+    }
+
     private var recordingRedDot: Color {
         Color(hex: 0xFF3B30)
+    }
+
+    private var overallStatusDotColor: Color {
+        if !viewModel.hasFullAccess || !viewModel.isAppGroupMounted || !viewModel.hasMicrophonePermission || !viewModel.hasSpeechPermission {
+            return warningAmberDot
+        }
+        return viewModel.isFlowSessionActive ? activeGreenDot : idleGrayDot
     }
 
     // MARK: - Body
@@ -223,7 +245,10 @@ struct KeyboardRootView: View {
 
     private var voiceCanvasBody: some View {
         VStack(spacing: 0) {
-            if viewModel.isRecording {
+            if viewModel.showDiagnosticsSheet && !viewModel.isRecording && !viewModel.isProcessing {
+                diagnosticsOverlay
+                    .transition(.opacity)
+            } else if viewModel.isRecording {
                 recordingCanvas
             } else if viewModel.isProcessing {
                 processingCanvas
@@ -232,6 +257,133 @@ struct KeyboardRootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Inline Monochrome Diagnostic Overlay (Fits 210pt Canvas)
+
+    private var diagnosticsOverlay: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Flow Diagnostics")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(VoxFlowTheme.inkPrimary)
+
+                    Spacer()
+
+                    Button {
+                        VoxFlowHaptics.light()
+                        viewModel.runDiagnosticPing()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("Ping")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .foregroundStyle(VoxFlowTheme.inkSecondary)
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(subtleControlFill)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ping Flow daemon")
+                }
+
+                VStack(spacing: 5) {
+                    diagnosticRow(
+                        label: "Full Access",
+                        status: viewModel.hasFullAccess ? "On" : "Off",
+                        dotColor: viewModel.hasFullAccess ? activeGreenDot : warningAmberDot
+                    )
+                    diagnosticRow(
+                        label: "Shared App Group",
+                        status: viewModel.isAppGroupMounted ? "Linked" : "Missing — check Xcode Signing",
+                        dotColor: viewModel.isAppGroupMounted ? activeGreenDot : warningAmberDot
+                    )
+                    diagnosticRow(
+                        label: "Mic & Speech",
+                        status: (viewModel.hasMicrophonePermission && viewModel.hasSpeechPermission) ? "Ready" : "Allow in VoxFlow",
+                        dotColor: (viewModel.hasMicrophonePermission && viewModel.hasSpeechPermission) ? activeGreenDot : warningAmberDot
+                    )
+                    diagnosticRow(
+                        label: "Flow Daemon",
+                        status: viewModel.isFlowSessionActive ? "Warm" : "Cold",
+                        dotColor: viewModel.isFlowSessionActive ? activeGreenDot : idleGrayDot
+                    )
+                }
+
+                Spacer(minLength: 2)
+
+                HStack(spacing: 8) {
+                    Link(destination: Self.sessionURL) {
+                        Text("Open VoxFlow")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(primaryActionInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 28)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(primaryActionFill)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        viewModel.toggleDiagnosticsSheet()
+                    } label: {
+                        Text("Close")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(VoxFlowTheme.inkPrimary)
+                            .padding(.horizontal, 16)
+                            .frame(height: 28)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(subtleControlFill)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(cardSurfaceFill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(hairlineStroke, lineWidth: 0.75)
+                    )
+            )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func diagnosticRow(label: String, status: String, dotColor: Color) -> some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 6, height: 6)
+
+            Text(label)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(VoxFlowTheme.inkPrimary)
+                .lineLimit(1)
+
+            Spacer(minLength: 6)
+
+            Text(status)
+                .font(.system(size: 11.5, weight: .regular))
+                .foregroundStyle(VoxFlowTheme.inkSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .frame(height: 18)
     }
 
     // MARK: - Idle State (Wispr Flow Minimalist Canvas)
@@ -268,7 +420,7 @@ struct KeyboardRootView: View {
                                 .foregroundStyle(primaryActionInk)
                         )
 
-                    if viewModel.isFlowSessionActive && viewModel.hasFullAccess && viewModel.hasMicrophonePermission && viewModel.hasSpeechPermission && !viewModel.isNotetakerConflict {
+                    if viewModel.isFlowSessionActive && viewModel.hasFullAccess && viewModel.isAppGroupMounted && viewModel.hasMicrophonePermission && viewModel.hasSpeechPermission && !viewModel.isNotetakerConflict {
                         Circle()
                             .fill(activeGreenDot)
                             .frame(width: 11, height: 11)
@@ -283,7 +435,7 @@ struct KeyboardRootView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(viewModel.isFlowSessionActive ? "Tap to speak" : "Tap to start Flow")
 
-            // Quiet caption or single crisp action capsule for missing setup
+            // Quiet tappable caption or single crisp action capsule for missing setup
             idleStatusFooter
                 .padding(.top, 12)
 
@@ -296,61 +448,50 @@ struct KeyboardRootView: View {
 
     @ViewBuilder
     private var idleStatusFooter: some View {
-        if !viewModel.hasFullAccess {
+        if viewModel.isOpeningHostApp {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .tint(VoxFlowTheme.inkSecondary)
+                    .scaleEffect(0.75)
+                Text("Opening VoxFlow...")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(VoxFlowTheme.inkSecondary)
+            }
+            .frame(height: 28)
+            .transition(.opacity)
+        } else if !viewModel.hasFullAccess {
             Button {
                 viewModel.openMainAppSettings()
             } label: {
-                Text("Enable Full Access")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(VoxFlowTheme.inkPrimary)
-                    .padding(.horizontal, 14)
-                    .frame(height: 28)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(subtleControlFill)
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(hairlineStroke, lineWidth: 0.75)
-                            )
-                    )
+                monochromeCapsuleLabel("Enable Full Access")
+            }
+            .buttonStyle(.plain)
+        } else if !viewModel.isAppGroupMounted {
+            Button {
+                viewModel.toggleDiagnosticsSheet()
+            } label: {
+                monochromeCapsuleLabel("App Group Not Linked · Details")
             }
             .buttonStyle(.plain)
         } else if !viewModel.hasMicrophonePermission || !viewModel.hasSpeechPermission {
             Button {
                 viewModel.openMainAppPermissions()
             } label: {
-                Text("Allow Microphone")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(VoxFlowTheme.inkPrimary)
-                    .padding(.horizontal, 14)
-                    .frame(height: 28)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(subtleControlFill)
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(hairlineStroke, lineWidth: 0.75)
-                            )
-                    )
+                monochromeCapsuleLabel("Allow Microphone")
             }
             .buttonStyle(.plain)
         } else if viewModel.isNotetakerConflict {
             Button {
                 viewModel.stopNotetakerConflict()
             } label: {
-                Text("Stop Notetaker")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(VoxFlowTheme.inkPrimary)
-                    .padding(.horizontal, 14)
-                    .frame(height: 28)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(subtleControlFill)
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(hairlineStroke, lineWidth: 0.75)
-                            )
-                    )
+                monochromeCapsuleLabel("Stop Notetaker")
+            }
+            .buttonStyle(.plain)
+        } else if viewModel.lastOpenAppFailed {
+            Button {
+                swiftUIOpenURL(Self.sessionURL)
+            } label: {
+                monochromeCapsuleLabel("Open VoxFlow App")
             }
             .buttonStyle(.plain)
         } else if let toast = viewModel.statusToast {
@@ -358,12 +499,37 @@ struct KeyboardRootView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(VoxFlowTheme.inkSecondary)
                 .lineLimit(1)
+                .frame(height: 28)
                 .transition(.opacity)
         } else {
-            Text(viewModel.isFlowSessionActive ? "Tap to speak" : "Tap to start Flow")
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(VoxFlowTheme.inkSecondary)
+            Button {
+                viewModel.handlePrimaryMicAction()
+            } label: {
+                Text(viewModel.isFlowSessionActive ? "Tap to speak" : "Tap to start Flow")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(VoxFlowTheme.inkSecondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
+    }
+
+    private func monochromeCapsuleLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(VoxFlowTheme.inkPrimary)
+            .padding(.horizontal, 14)
+            .frame(height: 28)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(subtleControlFill)
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(hairlineStroke, lineWidth: 0.75)
+                    )
+            )
     }
 
     private func recentPastePill(item: DictationItem) -> some View {
@@ -550,6 +716,25 @@ struct KeyboardRootView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Next keyboard")
             }
+
+            // Subtle Flow status / diagnostics trigger
+            Button {
+                viewModel.toggleDiagnosticsSheet()
+            } label: {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(overallStatusDotColor)
+                        .frame(width: 6, height: 6)
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(VoxFlowTheme.inkSecondary)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Flow status and diagnostics")
 
             Spacer()
 

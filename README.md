@@ -46,3 +46,9 @@ VoxFlow/
 ## Running Tests
 
 Press `Cmd + U` in Xcode to run `VoxFlowTests`, covering filler removal, self-correction resolution, personal dictionary replacement, voice snippet expansion, list formatting, meeting summarization, and BM25 Q&A search.
+
+## Troubleshooting WhatsApp/YouTube & App Group Signing (v4)
+
+- **Keyboard says "App Group Not Linked" or stays cold**: In Xcode, select **both** the `VoxFlow` and `VoxFlowKeyboard` targets → **Signing & Capabilities** → ensure the **App Groups** capability is enabled with `group.com.voxflow.shared` (or your custom group ID matching `AppGroupStore.appGroupID` and both `.entitlements` files). You can verify the live IPC link anytime via **Settings → Keyboard Connection Diagnostics → Test Keyboard Connection** or by tapping the info dot (`i`) on the keyboard's bottom utility bar.
+- **Tapping the mic in WhatsApp / YouTube doesn't open VoxFlow**: Ensure **Allow Full Access** is enabled in **iOS Settings → General → Keyboard → Keyboards → VoxFlow**. VoxFlow v4 uses the iOS 17/18/26+ 3-argument `openURL:options:completionHandler:` responder bridge plus a native SwiftUI `Link` fallback inside the keyboard diagnostics overlay.
+- **Audio interruption after playing YouTube videos or WhatsApp voice notes**: VoxFlow's `BackgroundDictationDaemon` runs with `.playAndRecord` + `.mixWithOthers` and automatically recovers its silent keep-alive engine on `interruptionNotification`, `routeChangeNotification`, and `mediaServicesWereResetNotification`. Enable **Auto-Start Flow on Launch** in Settings so opening VoxFlow warms the daemon automatically.

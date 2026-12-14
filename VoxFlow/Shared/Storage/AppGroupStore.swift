@@ -105,6 +105,19 @@ public final class AppGroupStore: ObservableObject {
         return max(0.0, typingMinutes - speakingMinutes)
     }
 
+    // MARK: Container Diagnostics
+
+    public var isAppGroupContainerAvailable: Bool {
+        fileManager.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupID) != nil
+    }
+
+    public var resolvedContainerPathDescription: String {
+        if isAppGroupContainerAvailable {
+            return "Shared App Group (\(Self.appGroupID))"
+        }
+        return "Local Sandbox Fallback (App Group not linked)"
+    }
+
     // MARK: Directory Helpers
 
     public func sharedAudioDirectoryURL() -> URL {

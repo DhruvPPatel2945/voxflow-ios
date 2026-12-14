@@ -16,6 +16,7 @@ public enum DictationIPCCommand: String, Codable, Equatable, Sendable {
     case start
     case stop
     case cancel
+    case ping
 }
 
 public struct DictationIPCState: Codable, Equatable, Sendable {
@@ -31,6 +32,25 @@ public struct DictationIPCState: Codable, Equatable, Sendable {
     public var elapsedSeconds: Double
     public var errorMessage: String?
     public var updatedAt: Date
+    public var lastPongAt: Date
+    public var daemonAudioStatus: String
+
+    private enum CodingKeys: String, CodingKey {
+        case daemonHeartbeat
+        case phase
+        case sessionID
+        case languageCode
+        case style
+        case liveTranscript
+        case finalText
+        case audioLevel
+        case waveformSamples
+        case elapsedSeconds
+        case errorMessage
+        case updatedAt
+        case lastPongAt
+        case daemonAudioStatus
+    }
 
     public init(
         daemonHeartbeat: Date = .distantPast,
@@ -44,7 +64,9 @@ public struct DictationIPCState: Codable, Equatable, Sendable {
         waveformSamples: [CGFloat] = Array(repeating: 0.12, count: 24),
         elapsedSeconds: Double = 0.0,
         errorMessage: String? = nil,
-        updatedAt: Date = .distantPast
+        updatedAt: Date = .distantPast,
+        lastPongAt: Date = .distantPast,
+        daemonAudioStatus: String = ""
     ) {
         self.daemonHeartbeat = daemonHeartbeat
         self.phase = phase
@@ -58,10 +80,61 @@ public struct DictationIPCState: Codable, Equatable, Sendable {
         self.elapsedSeconds = elapsedSeconds
         self.errorMessage = errorMessage
         self.updatedAt = updatedAt
+        self.lastPongAt = lastPongAt
+        self.daemonAudioStatus = daemonAudioStatus
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.daemonHeartbeat = try container.decodeIfPresent(Date.self, forKey: .daemonHeartbeat) ?? .distantPast
+        self.phase = try container.decodeIfPresent(DictationIPCPhase.self, forKey: .phase) ?? .idle
+        self.sessionID = try container.decodeIfPresent(UUID.self, forKey: .sessionID) ?? UUID()
+        self.languageCode = try container.decodeIfPresent(String.self, forKey: .languageCode) ?? "en-US"
+        self.style = try container.decodeIfPresent(WritingStylePreset.self, forKey: .style) ?? .natural
+        self.liveTranscript = try container.decodeIfPresent(String.self, forKey: .liveTranscript) ?? ""
+        self.finalText = try container.decodeIfPresent(String.self, forKey: .finalText) ?? ""
+        self.audioLevel = try container.decodeIfPresent(Float.self, forKey: .audioLevel) ?? 0.0
+        self.waveformSamples = try container.decodeIfPresent([CGFloat].self, forKey: .waveformSamples) ?? Array(repeating: 0.12, count: 24)
+        self.elapsedSeconds = try container.decodeIfPresent(Double.self, forKey: .elapsedSeconds) ?? 0.0
+        self.errorMessage = try container.decodeIfPresent(String.self, forKey: .errorMessage)
+        self.updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
+        self.lastPongAt = try container.decodeIfPresent(Date.self, forKey: .lastPongAt) ?? .distantPast
+        self.daemonAudioStatus = try container.decodeIfPresent(String.self, forKey: .daemonAudioStatus) ?? ""
     }
 
     public static var initial: DictationIPCState {
         DictationIPCState()
+    }
+}
+
+public struct FlowDiagnosticReport: Equatable, Sendable {
+    public let appGroupID: String
+    public let isAppGroupMounted: Bool
+    public let isDaemonWarm: Bool
+    public let heartbeatAgeSeconds: TimeInterval?
+    public let currentPhase: DictationIPCPhase
+    public let lastErrorMessage: String?
+    public let daemonAudioStatus: String
+    public let lastPongAgeSeconds: TimeInterval?
+
+    public init(
+        appGroupID: String,
+        isAppGroupMounted: Bool,
+        isDaemonWarm: Bool,
+        heartbeatAgeSeconds: TimeInterval?,
+        currentPhase: DictationIPCPhase,
+        lastErrorMessage: String?,
+        daemonAudioStatus: String,
+        lastPongAgeSeconds: TimeInterval?
+    ) {
+        self.appGroupID = appGroupID
+        self.isAppGroupMounted = isAppGroupMounted
+        self.isDaemonWarm = isDaemonWarm
+        self.heartbeatAgeSeconds = heartbeatAgeSeconds
+        self.currentPhase = currentPhase
+        self.lastErrorMessage = lastErrorMessage
+        self.daemonAudioStatus = daemonAudioStatus
+        self.lastPongAgeSeconds = lastPongAgeSeconds
     }
 }
 
@@ -71,6 +144,7 @@ private enum DictationIPCNotification {
     static let cmdStart = "com.voxflow.ipc.cmd.start"
     static let cmdStop = "com.voxflow.ipc.cmd.stop"
     static let cmdCancel = "com.voxflow.ipc.cmd.cancel"
+    static let cmdPing = "com.voxflow.ipc.cmd.ping"
     static let stateChanged = "com.voxflow.ipc.event.stateChanged"
 }
 
@@ -82,9 +156,20 @@ public final class DictationIPCBridge: ObservableObject {
 
     @Published public var state: DictationIPCState
 
-    /// Daemon is considered warm when its background audio heartbeat updated within the last 5 seconds.
+    /// Whether the shared App Group container is actively mounted and accessible.
+    public var isAppGroupMounted: Bool {
+        fileManager.containerURL(forSecurityApplicationGroupIdentifier: AppGroupStore.appGroupID) != nil
+    }
+
+    /// Elapsed seconds since the last recorded background daemon heartbeat.
+    public var lastHeartbeatAgeSeconds: TimeInterval {
+        Date().timeIntervalSince(readState().daemonHeartbeat)
+    }
+
+    /// Daemon is considered warm when its background audio heartbeat updated within the last 8 seconds.
     public var isDaemonWarm: Bool {
-        Date().timeIntervalSince(readState().daemonHeartbeat) < 5.0
+        let heartbeat = readState().daemonHeartbeat
+        return Date().timeIntervalSince(heartbeat) < 8.0
     }
 
     private enum Storage {
@@ -121,6 +206,39 @@ public final class DictationIPCBridge: ObservableObject {
     deinit {
         let center = CFNotificationCenterGetDarwinNotifyCenter()
         CFNotificationCenterRemoveEveryObserver(center, Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    // MARK: - Diagnostics
+
+    public func buildDiagnosticReport() -> FlowDiagnosticReport {
+        let now = Date()
+        let current = readState()
+        let mounted = isAppGroupMounted
+
+        let hasHeartbeat = current.daemonHeartbeat > .distantPast
+            && abs(current.daemonHeartbeat.timeIntervalSince(.distantPast)) > 1.0
+        let heartbeatAge: TimeInterval? = hasHeartbeat
+            ? max(0, now.timeIntervalSince(current.daemonHeartbeat))
+            : nil
+
+        let hasPong = current.lastPongAt > .distantPast
+            && abs(current.lastPongAt.timeIntervalSince(.distantPast)) > 1.0
+        let pongAge: TimeInterval? = hasPong
+            ? max(0, now.timeIntervalSince(current.lastPongAt))
+            : nil
+
+        let warm = heartbeatAge.map { $0 < 8.0 } ?? false
+
+        return FlowDiagnosticReport(
+            appGroupID: AppGroupStore.appGroupID,
+            isAppGroupMounted: mounted,
+            isDaemonWarm: warm,
+            heartbeatAgeSeconds: heartbeatAge,
+            currentPhase: current.phase,
+            lastErrorMessage: current.errorMessage,
+            daemonAudioStatus: current.daemonAudioStatus,
+            lastPongAgeSeconds: pongAge
+        )
     }
 
     // MARK: - State Persistence
@@ -203,6 +321,8 @@ public final class DictationIPCBridge: ObservableObject {
             notificationName = DictationIPCNotification.cmdStop
         case .cancel:
             notificationName = DictationIPCNotification.cmdCancel
+        case .ping:
+            notificationName = DictationIPCNotification.cmdPing
         }
         postDarwinNotification(named: notificationName)
     }
@@ -219,6 +339,7 @@ public final class DictationIPCBridge: ObservableObject {
         addDarwinObserver(named: DictationIPCNotification.cmdStart)
         addDarwinObserver(named: DictationIPCNotification.cmdStop)
         addDarwinObserver(named: DictationIPCNotification.cmdCancel)
+        addDarwinObserver(named: DictationIPCNotification.cmdPing)
     }
 
     public func startObservingStateUpdates(
@@ -282,6 +403,8 @@ public final class DictationIPCBridge: ObservableObject {
             commandHandler?(.stop, latest)
         case DictationIPCNotification.cmdCancel:
             commandHandler?(.cancel, latest)
+        case DictationIPCNotification.cmdPing:
+            commandHandler?(.ping, latest)
         case DictationIPCNotification.stateChanged:
             stateUpdateHandler?(latest)
         default:

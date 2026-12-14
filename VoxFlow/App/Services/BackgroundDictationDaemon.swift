@@ -23,7 +23,10 @@ final class BackgroundDictationDaemon: ObservableObject {
     private var activeLanguageCode: String = "en-US"
     private var activeStyle: WritingStylePreset = .natural
     private var isObservingCommands: Bool = false
+
     private nonisolated(unsafe) var interruptionObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var routeChangeObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var mediaServicesResetObserver: NSObjectProtocol?
 
     private let idleTimeoutSeconds: TimeInterval = 15 * 60
     private let heartbeatIntervalSeconds: TimeInterval = 1.5
@@ -36,6 +39,12 @@ final class BackgroundDictationDaemon: ObservableObject {
 
     deinit {
         if let observer = interruptionObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = routeChangeObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = mediaServicesResetObserver {
             NotificationCenter.default.removeObserver(observer)
         }
     }
@@ -73,6 +82,9 @@ final class BackgroundDictationDaemon: ObservableObject {
 
         var current = ipcBridge.readState()
         current.daemonHeartbeat = Date()
+        current.daemonAudioStatus = isRecordingForKeyboard
+            ? "Recording"
+            : (keepAliveEngine?.isRunning == true ? "Keep-alive running" : "Idle")
         current.updatedAt = Date()
         if !isRecordingForKeyboard && current.phase == .error {
             current.phase = .idle
@@ -99,6 +111,7 @@ final class BackgroundDictationDaemon: ObservableObject {
 
         var state = ipcBridge.readState()
         state.daemonHeartbeat = .distantPast
+        state.daemonAudioStatus = "Idle"
         state.phase = .idle
         state.liveTranscript = ""
         state.audioLevel = 0.0
@@ -132,6 +145,18 @@ final class BackgroundDictationDaemon: ObservableObject {
             await stopKeyboardDictation()
         case .cancel:
             cancelKeyboardDictation()
+        case .ping:
+            var reply = state
+            let now = Date()
+            reply.lastPongAt = now
+            if isSessionWarm {
+                reply.daemonHeartbeat = now
+            }
+            reply.daemonAudioStatus = isRecordingForKeyboard
+                ? "Recording"
+                : (keepAliveEngine?.isRunning == true ? "Keep-alive running" : "Idle")
+            reply.updatedAt = now
+            ipcBridge.writeState(reply, notifyKeyboard: true)
         }
     }
 
@@ -193,6 +218,7 @@ final class BackgroundDictationDaemon: ObservableObject {
 
             var nextState = incomingState
             nextState.daemonHeartbeat = Date()
+            nextState.daemonAudioStatus = "Recording"
             nextState.phase = .recording
             nextState.sessionID = activeSessionID
             nextState.languageCode = activeLanguageCode
@@ -242,6 +268,7 @@ final class BackgroundDictationDaemon: ObservableObject {
         guard !rawTrimmed.isEmpty else {
             var emptyState = ipcBridge.readState()
             emptyState.daemonHeartbeat = Date()
+            emptyState.daemonAudioStatus = keepAliveEngine?.isRunning == true ? "Keep-alive running" : "Recovering audio"
             emptyState.phase = .idle
             emptyState.sessionID = activeSessionID
             emptyState.liveTranscript = ""
@@ -295,6 +322,7 @@ final class BackgroundDictationDaemon: ObservableObject {
 
         var readyState = ipcBridge.readState()
         readyState.daemonHeartbeat = Date()
+        readyState.daemonAudioStatus = keepAliveEngine?.isRunning == true ? "Keep-alive running" : "Recovering audio"
         readyState.phase = .resultReady
         readyState.sessionID = activeSessionID
         readyState.languageCode = activeLanguageCode
@@ -321,6 +349,7 @@ final class BackgroundDictationDaemon: ObservableObject {
 
         var idleState = ipcBridge.readState()
         idleState.daemonHeartbeat = Date()
+        idleState.daemonAudioStatus = keepAliveEngine?.isRunning == true ? "Keep-alive running" : "Idle"
         idleState.phase = .idle
         idleState.sessionID = activeSessionID
         idleState.liveTranscript = ""
@@ -339,6 +368,9 @@ final class BackgroundDictationDaemon: ObservableObject {
     private func publishError(_ message: String) {
         var errorState = ipcBridge.readState()
         errorState.daemonHeartbeat = isSessionWarm ? Date() : .distantPast
+        errorState.daemonAudioStatus = isRecordingForKeyboard
+            ? "Recording"
+            : (keepAliveEngine?.isRunning == true ? "Keep-alive running" : "Idle")
         errorState.phase = .error
         errorState.sessionID = activeSessionID
         errorState.errorMessage = message
@@ -375,8 +407,15 @@ final class BackgroundDictationDaemon: ObservableObject {
             return
         }
 
+        if !isRecordingForKeyboard && keepAliveEngine?.isRunning != true {
+            resumeKeepAliveIfWarm()
+        }
+
         var state = ipcBridge.readState()
         state.daemonHeartbeat = Date()
+        state.daemonAudioStatus = isRecordingForKeyboard
+            ? "Recording"
+            : (keepAliveEngine?.isRunning == true ? "Keep-alive running" : "Recovering audio")
         state.updatedAt = Date()
         ipcBridge.writeState(state, notifyKeyboard: false)
     }
@@ -404,6 +443,7 @@ final class BackgroundDictationDaemon: ObservableObject {
 
         var state = ipcBridge.readState()
         state.daemonHeartbeat = Date()
+        state.daemonAudioStatus = "Recording"
         state.phase = .recording
         state.sessionID = activeSessionID
         state.languageCode = activeLanguageCode
@@ -430,7 +470,7 @@ final class BackgroundDictationDaemon: ObservableObject {
         do {
             try session.setCategory(
                 .playAndRecord,
-                mode: .spokenAudio,
+                mode: .default,
                 options: [.mixWithOthers, .defaultToSpeaker, bluetoothOption]
             )
             try session.setActive(true)
@@ -500,9 +540,11 @@ final class BackgroundDictationDaemon: ObservableObject {
     }
 
     private func registerAudioSessionNotifications() {
+        let session = AVAudioSession.sharedInstance()
+
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
-            object: AVAudioSession.sharedInstance(),
+            object: session,
             queue: .main
         ) { [weak self] notification in
             guard let userInfo = notification.userInfo,
@@ -519,11 +561,43 @@ final class BackgroundDictationDaemon: ObservableObject {
                     }
                     self.stopSilentKeepAliveEngine()
                 case .ended:
+                    // Always attempt recovery when warm, even if YouTube/WhatsApp omits shouldResume
                     if self.isSessionWarm && !self.isRecordingForKeyboard {
                         self.resumeKeepAliveIfWarm()
                     }
                 @unknown default:
                     break
+                }
+            }
+        }
+
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: session,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.isSessionWarm && !self.isRecordingForKeyboard,
+                   self.keepAliveEngine?.isRunning != true {
+                    self.resumeKeepAliveIfWarm()
+                }
+            }
+        }
+
+        mediaServicesResetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: session,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.isRecordingForKeyboard {
+                    await self.stopKeyboardDictation()
+                }
+                self.stopSilentKeepAliveEngine()
+                if self.isSessionWarm {
+                    self.resumeKeepAliveIfWarm()
                 }
             }
         }

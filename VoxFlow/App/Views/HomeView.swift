@@ -56,6 +56,10 @@ struct HomeView: View {
                             inlinePermissionPrompt
                         }
 
+                        if !DictationIPCBridge.shared.isAppGroupMounted {
+                            appGroupDiagnosticBanner
+                        }
+
                         dictationStudioCard
 
                         historySection
@@ -187,6 +191,44 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(Color.inkSecondary.opacity(0.14), lineWidth: 0.75)
         )
+    }
+
+    // MARK: - App Group Signing Diagnostic Banner
+
+    private var appGroupDiagnosticBanner: some View {
+        Button {
+            VoxFlowHaptics.light()
+            navState.selectedTab = .settings
+        } label: {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(Color(hex: 0xFF9F0A))
+                    .frame(width: 7, height: 7)
+
+                Text("Shared App Group not linked — check Diagnostics in Settings")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color.inkPrimary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.inkSecondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.surfaceCard)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.inkSecondary.opacity(0.14), lineWidth: 0.75)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Shared App Group not linked. Open Settings diagnostics.")
     }
 
     // MARK: - Minimalist Inline Dictation Card
